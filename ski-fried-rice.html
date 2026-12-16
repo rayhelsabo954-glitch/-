@@ -33,7 +33,7 @@ button{margin-top:20px;padding:14px 40px;font-size:18px;border:0;border-radius:3
 <div id="start">
   <h1>滑雪炒饭</h1>
   <p>滑下600米雪山，边滑边炒饭！</p>
-  <p>颠锅把饭炒熟：熟度到90%才能通关，没炒熟就是生饭！</p><p>评分看剩余饭粒，撞树摔倒洒饭，没有补饭道具</p>
+  <p>颠锅把饭炒熟：熟度到90%才能通关，没炒熟就是生饭！</p><p>评分看剩余饭粒，撞树/木桩直接重开，没有补饭道具</p>
   <p>手机：左右滑动转向，点击颠锅</p>
   <p>电脑：← → 转向，空格颠锅</p>
   <button id="btnStart">开始滑雪</button>
@@ -371,15 +371,16 @@ function loseRice(n,isSpill){
   state.collected-=0;
   if(isSpill) state.combo=0;
 }
-function fall(){
-  if(state.invuln>0||state.fallT>0) return;
+function crash(what){
+  if(state.over) return;
   sndFall();
-  state.fallT=1.0; state.invuln=2.0; state.shake=1;
-  state.combo=0;
-  var loss=Math.ceil(state.rice*0.30);
-  state.rice=Math.max(0,state.rice-loss);
-  state.stir=Math.max(0,state.stir-0.15);
+  state.over=true; state.run=false; state.phase='over'; state.shake=1; state.combo=0;
+  el.over.style.display='flex';
+  el.grade.textContent='撞'+what+'了！';
+  el.scoreTxt.textContent='炒饭全洒了，直接重新开始';
+  el.detail.textContent='本局距离 '+Math.floor(state.dist)+' / 600 米 · 熟度 '+Math.floor(state.cook*100)+'% · 剩余饭粒 '+Math.floor(state.rice)+' 粒';
 }
+function fall(what){ crash(what||'树'); }
 
 /* ---------- 主循环 ---------- */
 function animate(){
@@ -433,7 +434,7 @@ function update(dt){
       var wz=it.userData.hz+state.dist;
       if(Math.abs(wz)<2.2){
         var dx=Math.abs(it.userData.hx-state.x);
-        if(dx<it.userData.r+0.55){ fall(); }
+        if(dx<it.userData.r+0.55){ crash(o===0?'树':'木桩'); return; }
       }
     }
   }
@@ -602,7 +603,7 @@ function finish(){
 }
 el.btnStart.addEventListener('click',function(){ start(); });
 el.btnAgain.addEventListener('click',function(){ reset(); start(); });
-window.__SFR={state:state,doWok:doWok,finish:finish,start:start,reset:reset};
+window.__SFR={state:state,doWok:doWok,finish:finish,start:start,reset:reset,crash:crash,trees:trees,logs:logs};
 init();
 })();
 </script>
