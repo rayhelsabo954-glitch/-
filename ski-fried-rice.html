@@ -26,13 +26,14 @@ button{margin-top:20px;padding:14px 40px;font-size:18px;border:0;border-radius:3
 <div id="hud">
   <div class="row"><span id="dist">距离 0 / 600 米</span><span id="combo">连招 0</span></div>
   <div class="row"><span id="rice">饭粒 120</span><span id="tool">锅铲 0s</span></div>
+  <div class="row"><span id="cookTxt">熟度 0%（炒到90%才能通关）</span></div>
   <div id="bar"><div id="barF"></div></div>
 </div>
 <div id="tip">左右滑动转向 · 点击颠锅</div>
 <div id="start">
   <h1>滑雪炒饭</h1>
   <p>滑下600米雪山，边滑边炒饭！</p>
-  <p>滑锅、颠锅维持翻炒度，撞树会摔倒洒饭</p>
+  <p>颠锅把饭炒熟：熟度到90%才能通关，没炒熟就是生饭！</p><p>评分看剩余饭粒，撞树摔倒洒饭，没有补饭道具</p>
   <p>手机：左右滑动转向，点击颠锅</p>
   <p>电脑：← → 转向，空格颠锅</p>
   <button id="btnStart">开始滑雪</button>
@@ -60,13 +61,13 @@ button{margin-top:20px;padding:14px 40px;font-size:18px;border:0;border-radius:3
 "use strict";
 /* ---------- 全局变量 ---------- */
 var scene,camera,renderer,clock,canvas,audioCtx=null;
-var el={};["dist","combo","rice","tool","barF","start","over","grade","scoreTxt","detail","btnStart","btnAgain"].forEach(function(id){el[id]=document.getElementById(id);});
+var el={};["dist","combo","rice","tool","barF","cookTxt","start","over","grade","scoreTxt","detail","btnStart","btnAgain"].forEach(function(id){el[id]=document.getElementById(id);});
 var camRig,leftArm,rightArm,fireGroup,wokGroup,wok,riceInWok,camWokRice=[],skiTips=[];
 var snowGeo,snowMat,snowMesh,groundMat,groundMesh;
 var trees=[],logs=[],boosts=[],foods=[],arches=[];
 var flying=[]; // 飞出的饭粒
-var state={run:false,over:false,phase:'start',dist:0,speed:26,steer:0,targetSteer:0,
-  x:0,laneW:2.6,rice:120,stir:1,combo:0,comboTimer:0,burnPenalty:0,tool:0,
+var state={run:false,over:false,phase:'start',dist:0,speed:16,steer:0,targetSteer:0,
+  x:0,laneW:2.6,rice:120,stir:1,cook:0,combo:0,comboTimer:0,burnPenalty:0,tool:0,
   invuln:0,fallT:0,time:0,shake:0,collected:0,items:0,speedBoost:0};
 var CAM_H=1.75,ROAD_L=600,SNOW_N=900;
 var keys={left:false,right:false};
@@ -301,8 +302,8 @@ function buildWorld(){
   for(z=-40;z>=-ROAD_L+20;z-=Math.random()*70+60){
     addBoost((Math.floor(Math.random()*5)-2)*state.laneW,z);
   }
-  for(z=-25;z>=-ROAD_L;z-=Math.random()*16+12){
-    var t=['egg','onion','spatula'][Math.floor(Math.random()*3)];
+  for(z=-60;z>=-ROAD_L;z-=Math.random()*120+100){
+    var t='spatula';
     addFood((Math.floor(Math.random()*5)-2)*state.laneW+(Math.random()-0.5)*1.2,z,t);
   }
   addArch(-ROAD_L);
@@ -311,7 +312,7 @@ function buildWorld(){
 /* ---------- 游戏状态 ---------- */
 function reset(){
   state.run=false; state.over=false; state.dist=0; state.x=0; state.targetSteer=0; state.steer=0;
-  state.rice=120; state.stir=1; state.combo=0; state.comboTimer=0; state.burnPenalty=0;
+  state.rice=120; state.stir=1; state.cook=0; state.combo=0; state.comboTimer=0; state.burnPenalty=0;
   state.tool=0; state.invuln=0; state.fallT=0; state.time=0; state.shake=0;
   state.collected=0; state.items=0; state.speedBoost=0;
   camera.position.set(0,CAM_H,0); camera.rotation.set(0,0,0);
@@ -344,12 +345,12 @@ function start(){
 function doWok(){
   if(state.phase!=='play'||!state.run||state.fallT>0) return;
   sndWok();
-  state.stir=Math.min(1,state.stir+0.22);
+  state.stir=Math.min(1,state.stir+0.22); state.cook=Math.min(1,state.cook+0.045+Math.min(state.combo,10)*0.001);
   state.combo++; state.comboTimer=2.2;
-  if(state.combo>0 && state.combo%3===0){ state.rice=Math.min(200,state.rice+2); }
+  
   if(state.invuln<=0){
-    var spill=1+Math.floor(Math.random()*2);
-    if(state.combo>=5 && Math.random()<0.6) spill=0;
+    var spill=Math.random()<0.7?1:2;
+    if(state.tool>0) spill=0; else if(state.combo>=8 && Math.random()<0.3) spill=1;
     if(spill>0) loseRice(spill,true);
   }
   // 锅体动画
@@ -375,7 +376,7 @@ function fall(){
   sndFall();
   state.fallT=1.0; state.invuln=2.0; state.shake=1;
   state.combo=0;
-  var loss=Math.ceil(state.rice*0.25);
+  var loss=Math.ceil(state.rice*0.30);
   state.rice=Math.max(0,state.rice-loss);
   state.stir=Math.max(0,state.stir-0.15);
 }
@@ -397,13 +398,14 @@ function update(dt){
   state.x+=state.steer*7.5*dt;
   state.x=Math.max(-6.5,Math.min(6.5,state.x));
   // 速度
-  var spd=state.speed+(state.speedBoost>0?14:0);
+  var spd=state.speed+(state.speedBoost>0?7:0);
   if(state.fallT>0) spd*=0.35;
   if(state.speedBoost>0) state.speedBoost-=dt;
   state.dist+=spd*dt;
   // 翻炒度衰减
   if(state.fallT<=0){
     state.stir-=dt*0.045;
+    if(state.stir>0.35) state.cook=Math.min(1,state.cook+dt*0.006); // 炉火慢熟，主要靠颠锅
     if(state.stir<0){ state.stir=0; state.burnPenalty+=dt*12; state.rice=Math.max(0,state.rice-dt*4); }
   }
   state.stir=Math.max(0,Math.min(1,state.stir));
@@ -451,9 +453,7 @@ function update(dt){
     if(Math.abs(fz)<1.8 && Math.abs(fo.userData.x-state.x)<1.2){
       fo.visible=false; sndPick(); state.items++;
       var tp=fo.userData.type;
-      if(tp==='egg'){ state.rice=Math.min(240,state.rice+15); state.stir=Math.min(1,state.stir+0.06); }
-      else if(tp==='onion'){ state.rice=Math.min(240,state.rice+8); state.stir=Math.min(1,state.stir+0.12); }
-      else { state.tool=10; state.rice=Math.min(240,state.rice+5); }
+      state.tool=6; // 金锅铲：6秒颠锅不洒饭（不补饭）
     }
   }
   // 终点
@@ -532,7 +532,8 @@ function updateHUD(){
   el.combo.textContent='连招 x'+state.combo.toFixed(1);
   el.rice.textContent='饭粒 '+Math.floor(state.rice);
   el.tool.textContent=state.tool>0?'金锅铲 '+Math.ceil(state.tool)+'s':'锅铲 无';
-  el.barF.style.width=Math.max(0,Math.min(100,state.stir*100))+'%';
+  el.barF.style.width=Math.max(0,Math.min(100,state.cook*100))+'%';
+  if(el.cookTxt) el.cookTxt.textContent='熟度 '+Math.floor(state.cook*100)+'%'+(state.cook>=0.9?' ✓ 已炒熟':'（炒到90%才能通关）');
 }
 function checkCollisions(){
   if(state.over) return;
@@ -567,9 +568,7 @@ function checkCollisions(){
     if(Math.abs(fo.position.z)<1.5 && Math.abs(fo.position.x-state.x)<1.5){
       fo.visible=false;
       var tp=fo.userData.type;
-      if(tp==='egg'){ state.rice=Math.min(240,state.rice+15); state.stir=Math.min(1,state.stir+0.06); }
-      else if(tp==='onion'){ state.rice=Math.min(240,state.rice+8); state.stir=Math.min(1,state.stir+0.12); }
-      else { state.tool=10; state.rice=Math.min(240,state.rice+5); }
+      state.tool=6; // 金锅铲：6秒颠锅不洒饭（不补饭）
       sndPick();
     }
   }
@@ -584,20 +583,26 @@ function checkCollisions(){
   }
 }
 function finish(){
-  state.over=true;
-  var score=Math.floor(state.score+state.rice*2+state.combo*200);
-  state.score=score;
-  var grade='C';
-  if(score>=3000) grade='S';
-  else if(score>=2000) grade='A';
-  else if(score>=1000) grade='B';
+  state.over=true; state.run=false;
   el.over.style.display='flex';
+  var pct=Math.floor(state.rice/120*100);
+  if(state.cook<0.9){
+    el.grade.textContent='生饭！';
+    el.scoreTxt.textContent='没炒熟，不能通关';
+    el.detail.textContent='熟度 '+Math.floor(state.cook*100)+'%（需要90%）· 剩余饭粒 '+Math.floor(state.rice)+' 粒 · 多颠锅再来';
+    return;
+  }
+  var grade='C';
+  if(pct>=85) grade='S';
+  else if(pct>=70) grade='A';
+  else if(pct>=50) grade='B';
   el.grade.textContent=grade;
-  el.scoreTxt.textContent=score;
-  el.detail.textContent='炒饭 '+Math.floor(state.rice)+' 粒 · 连击 x'+state.combo.toFixed(1);
+  el.scoreTxt.textContent='剩余饭粒 '+Math.floor(state.rice)+' / 120（'+pct+'%）';
+  el.detail.textContent='熟度 '+Math.floor(state.cook*100)+'% ✓ 炒熟通关 · 评分只看剩余饭粒';
 }
 el.btnStart.addEventListener('click',function(){ start(); });
 el.btnAgain.addEventListener('click',function(){ reset(); start(); });
+window.__SFR={state:state,doWok:doWok,finish:finish,start:start,reset:reset};
 init();
 })();
 </script>
