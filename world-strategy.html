@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>寰宇争霸 · 世界地图策略</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#06121f;color:#eaf2ff}
+header{padding:10px 14px;background:linear-gradient(90deg,#0a2240,#123a66);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+h1{font-size:19px;margin:0;letter-spacing:2px} h1 span{color:#ffd166}
+#res{font-size:13px;background:rgba(255,255,255,.08);padding:6px 10px;border-radius:20px}
+#mapWrap{position:relative;background:radial-gradient(ellipse at 50% 40%,#0d2c4d,#06121f 75%)}
+svg{width:100%;height:auto;display:block;touch-action:manipulation}
+.terr{stroke:#06121f;stroke-width:1.6;cursor:pointer;transition:filter .15s}
+.terr:hover{filter:brightness(1.25)} .sel{stroke:#ffd166!important;stroke-width:3}
+.tlabel{font-size:11px;fill:#fff;text-anchor:middle;pointer-events:none;text-shadow:0 1px 2px #000;font-weight:600}
+.tnum{font-size:10px;fill:#ffe9a8;text-anchor:middle;pointer-events:none}
+#panel{padding:12px 14px;background:#0a1c30;border-top:2px solid #ffd166;min-height:150px}
+#info{font-size:14px;line-height:1.55;margin-bottom:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{background:#174a7c;color:#fff;border:1px solid #3d7ab5;padding:10px 14px;border-radius:10px;font-size:14px;cursor:pointer}
+button:active{transform:scale(.97)} button:disabled{opacity:.4}
+button.gold{background:#b8860b;border-color:#ffd166;font-weight:700}
+button.red{background:#8c2b2b;border-color:#e06666}
+#log{max-height:130px;overflow-y:auto;padding:8px 14px;font-size:12.5px;line-height:1.7;background:#081627;color:#bcd3ee}
+#log b{color:#ffd166}
+#overlay{position:fixed;inset:0;background:rgba(3,10,20,.93);z-index:9;overflow-y:auto;padding:22px 16px;text-align:center}
+#overlay h2{color:#ffd166;letter-spacing:3px}
+#overlay p{color:#bcd3ee;font-size:14px;line-height:1.7;max-width:640px;margin:8px auto}
+.fac{display:inline-block;width:46%;max-width:230px;margin:6px;padding:12px 8px;border-radius:12px;background:#0e2745;border:2px solid #2c5a8a;cursor:pointer;vertical-align:top}
+.fac:active{border-color:#ffd166}.fac .dot{width:18px;height:18px;border-radius:50%;margin:0 auto 6px}
+.fac b{font-size:15px}.fac small{display:block;color:#9db9d9;margin-top:4px;line-height:1.5}
+.credit{font-size:11px;color:#6f8cae;margin-top:14px;line-height:1.8}
+</style></head><body>
+<header><h1>寰宇<span>争霸</span></h1><div id="res">选择势力开始</div></header>
+<div id="mapWrap"><svg id="map" viewBox="0 0 1000 520"></svg></div>
+<div id="panel"><div id="info">👆 点选地图上的领地查看详情。</div><div class="btns" id="btns"></div></div>
+<div id="log"></div>
+<div id="overlay"></div>
+<script>
+// ===== 势力（Gemini 设计）=====
+const FACTIONS=[
+ {name:"天枢联合公社",cap:"邺城",color:"#e63946",trait:"工业量产：征兵便宜",desc:"以工业化效率与集体意志重锻欧亚秩序"},
+ {name:"新欧罗巴联邦",cap:"新维也纳",color:"#457b9d",trait:"外交文化：外交更易成功",desc:"古典哲学与赛博贵族的文化正统"},
+ {name:"极地北极星同盟",cap:"新彼得格勒",color:"#a8dadc",trait:"极地开采：资源收入+30%",desc:"冰原之上的钢铁巨兽"},
+ {name:"新月晶网帝权",cap:"黄金新巴比伦",color:"#f4a261",trait:"能源贸易：金币收入+30%",desc:"以金钱与无人机编织沙漠霸权"},
+ {name:"阿扎尼亚共济会",cap:"乞力马扎罗高塔",color:"#2a9d8f",trait:"基因改造：兵力恢复快",desc:"生态与基因的非洲新秩序"},
+ {name:"美利坚泛大陆财阀",cap:"新新约克",color:"#4361ee",trait:"资本并购：发展经济便宜",desc:"海空军与资本的泛大陆帝国"},
+ {name:"亚马逊绿洲共和国",cap:"翡翠圣城",color:"#57cc99",trait:"雨林防御：守土更强",desc:"雨林伪装与生态防御"},
+ {name:"南十字星联邦",cap:"新悉尼港",color:"#9d4edd",trait:"远洋侦测：科技收入+30%",desc:"岛屿要塞与卫星之眼"}];
+// ===== 领地：[名, 势力, x,y, 多边形点, 邻接] =====
+const T=[
+["北美西岸",5,120,150,"40,90 170,80 200,140 160,210 70,220 35,160",[1,6]],
+["北美东岸",5,255,165,"205,95 320,90 345,160 300,235 215,225 195,150",[0,2,7]],
+["格陵兰",2,355,70,"300,30 410,25 425,80 360,115 305,85",[1,3]],
+["北欧",1,505,95,"450,55 560,50 575,110 520,150 460,135",[2,4,5]],
+["西欧",1,480,175,"425,140 520,150 530,215 455,235 420,195",[3,5,10]],
+["东欧平原",2,600,130,"565,60 680,70 690,150 610,185 560,140",[3,4,6,11]],
+["西伯利亚",2,760,95,"685,45 880,40 905,110 800,150 690,140",[5,7,12]],
+["阿拉斯加",5,95,70,"30,35 160,30 175,75 110,100 40,85",[0,6]],
+["中美洲",5,215,285,"160,235 275,240 285,300 225,335 170,305",[1,9]],
+["南美北",6,295,365,"235,330 360,325 380,400 300,440 245,400",[8,16]],
+["北非",3,485,300,"420,245 560,240 575,330 500,375 430,340",[4,11,13]],
+["中东",3,610,255,"545,205 675,200 690,280 615,320 555,285",[5,10,12,14]],
+["中亚",0,745,205,"685,155 815,150 830,235 750,270 690,240",[6,11,14,15]],
+["西非",4,450,405,"400,355 510,375 505,460 425,475 395,420",[10,17]],
+["南亚",0,720,330,"675,275 790,270 800,365 720,400 680,350",[11,12,15,18]],
+["东亚",0,855,245,"815,165 940,170 950,285 860,320 825,260",[6,12,14,18]],
+["南美南",6,320,465,"255,435 375,435 365,515 290,515 260,480",[9]],
+["东非",4,560,420,"515,365 625,360 635,455 550,485 510,440",[13,19]],
+["东南亚",7,830,385,"795,330 895,325 905,420 825,450 800,400",[14,15,20]],
+["南非",4,540,495,"495,465 620,460 610,518 510,518",[17]],
+["大洋洲",7,905,470,"845,430 975,425 985,500 885,515 850,480",[18]]];
+const EVENTS=[ // Groq 事件池精选
+["农作物大丰收","gold",40],["北部山脉地震","troops",-15],["港口自由贸易协定签署","gold",35],
+["流感在港口蔓延","morale",-10],["金矿探明丰富储量","gold",50],["新型武器研发成功","tech",25],
+["太素晶体矿脉喷发","gold",60],["机械化异兽袭扰边境","troops",-20],["新型疫苗试验成功","morale",12],
+["全球股市繁荣","gold",45],["极端干旱","gold",-30],["科学家团队加盟","tech",30],
+["民众庆典之夜","morale",10],["海盗劫掠商船","gold",-25],["卫星网络升级完成","tech",20],
+["边境难民涌入","morale",-8],["稀土价格暴涨","gold",55],["军工厂爆炸事故","troops",-12],
+// 小Q事件文案
+["雪影城商队抵达，带来意外财富","gold",38],["灰烬堡发现古老遗迹","tech",28],
+["海月港风暴来袭，商队损失惨重","gold",-28],["明辉城庆典，民心大振","morale",11],
+["沉默林异兽窥视边境","troops",-14]];
+const TECHS=["无人机蜂群","外骨骼装甲","太素晶体引擎","卫星侦测网","基因强化兵","量子通讯"];
+let S=null; // state
+function newGame(me){S={me,turn:1,sel:-1,over:false,
+ f:FACTIONS.map((_,i)=>({gold:120,troops:60,tech:0,morale:70,techLv:0,ally:-1,alive:true})),
+ t:T.map(x=>({o:x[1],g:20+Math.floor(Math.random()*25)}))}; // g=驻军
+ log(`新寰宇历元年，<b>${FACTIONS[me].name}</b> 崛起于 ${FACTIONS[me].cap}。目标：控制 60% 领地（13/21）或在第30回合结束时称霸。`);
+ render();}
+function terrCount(i){return S.t.filter(x=>x.o===i).length}
+// DeepSeek数值策划 + OpenRouter评审修正：民心系数封顶防滚雪球
+function income(i){let g=terrCount(i)*10*Math.min(1.2,0.6+S.f[i].morale/125); if(i===3)g*=1.3; if(i===2)g*=1.3;
+ return Math.max(5,Math.round(g-S.f[i].troops*0.04))} // 军费维护（评审后调低）
+function log(m){const el=document.getElementById('log');el.innerHTML=`<div>回合${S?S.turn:0} · ${m}</div>`+el.innerHTML}
+function render(){
+ const svg=document.getElementById('map');let h='';
+ // 经纬线
+ for(let x=0;x<=1000;x+=100)h+=`<line x1="${x}" y1="0" x2="${x}" y2="520" stroke="#1d4a73" stroke-width=".6"/>`;
+ for(let y=0;y<=520;y+=86)h+=`<line x1="0" y1="${y}" x2="1000" y2="${y}" stroke="#1d4a73" stroke-width=".6"/>`;
+ T.forEach((x,i)=>{const o=S.t[i].o;
+  h+=`<polygon class="terr ${S.sel===i?'sel':''}" points="${x[4]}" fill="${FACTIONS[o].color}" fill-opacity="${o===S.me?0.95:0.72}" onclick="select(${i})"/>`;
+  h+=`<text class="tlabel" x="${x[2]}" y="${x[3]}">${x[0]}</text><text class="tnum" x="${x[2]}" y="${x[3]+15}">⚔${S.t[i].g}</text>`;});
+ svg.innerHTML=h;
+ const m=S.f[S.me];
+ document.getElementById('res').textContent=`第${S.turn}/30回合 · 💰${m.gold} ⚔${m.troops} 🔬${m.tech} ❤${m.morale} 🗺${terrCount(S.me)}/21`;
+ renderPanel();}
+function select(i){S.sel=i;render()}
+function renderPanel(){
+ const info=document.getElementById('info'),btns=document.getElementById('btns');btns.innerHTML='';
+ if(S.over){info.innerHTML='🏁 游戏结束';btns.innerHTML='<button class="gold" onclick="showStart()">再来一局</button>';return}
+ let html=`<b style="color:${FACTIONS[S.me].color}">${FACTIONS[S.me].name}</b> · ${FACTIONS[S.me].trait} · 每回合收入💰${income(S.me)}`;
+ const i=S.sel;
+ if(i>=0){const o=S.t[i].o;html+=`<br>📍 <b>${T[i][0]}</b> — ${FACTIONS[o].name}，驻军⚔${S.t[i].g}${o===S.me?'（你的领地）':''}`;}
+ info.innerHTML=html;
+ const m=S.f[S.me];
+ const add=(label,fn,dis,cls)=>{const b=document.createElement('button');b.textContent=label;b.disabled=!!dis;b.className=cls||'';b.onclick=fn;btns.appendChild(b)};
+ add(`征兵 ⚔+25 (💰${S.me===0?24:30})`,()=>{const c=S.me===0?24:30;if(m.gold<c)return; m.gold-=c;m.troops+=25;log('征兵完成，兵力+25');render()},m.gold<(S.me===0?24:30));
+ add(`发展经济 (💰${S.me===5?28:40})`,()=>{const c=S.me===5?28:40;if(m.gold<c)return;m.gold-=c;m.morale=Math.min(100,m.morale+8);log('经济建设，民心+8');render()},m.gold<(S.me===5?28:40));
+ add(`科研 🔬+20 (💰35)`,()=>{if(m.gold<35)return;m.gold-=35;m.tech+=20;checkTech(S.me);render()},m.gold<35);
+ if(i>=0&&S.t[i].o!==S.me){
+   const adj=T[i][5].some(j=>S.t[j].o===S.me);
+   const foe=S.t[i].o, allied=m.ally===foe;
+   add(`⚔ 进攻 ${T[i][0]}`,()=>attack(S.me,i),!adj||allied||m.troops<10,'red');
+   if(!adj)info.innerHTML+='<br><small>（不与你的领地相邻，无法进攻）</small>';
+   if(allied)info.innerHTML+='<br><small>（已结盟，不能进攻）</small>';
+   add(allied?'🤝 已结盟':'🤝 结盟 (💰50)',()=>{if(m.gold<50)return;m.gold-=50;
+     const p=0.45+(S.me===1?0.25:0)+(m.morale-50)/200;
+     if(Math.random()<p){m.ally=foe;S.f[foe].ally=S.me;log(`与 <b>${FACTIONS[foe].name}</b> 结盟成功！`)}
+     else log(`<b>${FACTIONS[foe].name}</b> 拒绝了结盟`);render()},allied||m.gold<50);
+   add('🎁 赠礼 (💰30)',()=>{if(m.gold<30)return;m.gold-=30;m.morale=Math.min(100,m.morale+3);log(`向 ${FACTIONS[foe].name} 赠礼，民心+3`);render()},m.gold<30);
+ }
+ if(i>=0&&S.t[i].o===S.me)add(`驻军+15 (兵力)`,()=>{if(m.troops<15)return;m.troops-=15;S.t[i].g+=15;log(`${T[i][0]} 驻军+15`);render()},m.troops<15);
+ add('💾 存档',save); add('📂 读档',load);
+ add('▶ 结束回合',endTurn,false,'gold');}
+function checkTech(i){const f=S.f[i];while(f.tech>=50&&f.techLv<TECHS.length){f.tech-=50;f.techLv++;
+ if(i===S.me)log(`🔬 科技突破：<b>${TECHS[f.techLv-1]}</b>！全军战力+15%`)}}
+function power(i,base){return base*(1+0.15*S.f[i].techLv)*(0.8+S.f[i].morale/250)}
+function attack(att,ti){
+ const def=S.t[ti].o, A=S.f[att], D=S.f[def];
+ const send=Math.min(A.troops,Math.max(20,Math.round(S.t[ti].g*1.4)));
+ A.troops-=send;
+ let ap=power(att,send)*(0.85+Math.random()*0.4);
+ let dp=power(def,S.t[ti].g)*(def===6?1.25:1.1)*(0.85+Math.random()*0.4); // 守方加成
+ if(ap>dp){const left=Math.max(5,Math.round(send-dp/ap*send*0.7));
+   S.t[ti]={o:att,g:left};A.morale=Math.min(100,A.morale+4);
+   log(`⚔ <b>${FACTIONS[att].name}</b> 攻占 <b>${T[ti][0]}</b>！（投入${send}，余${left}）`);
+   if(terrCount(def)===0){D.alive=false;log(`💀 <b>${FACTIONS[def].name}</b> 已被灭亡！`)}
+ }else{const loss=Math.round(send*0.75);A.troops+=send-loss;S.t[ti].g=Math.max(3,Math.round(S.t[ti].g*0.65));
+   A.morale=Math.max(0,A.morale-5);
+   log(`🛡 <b>${FACTIONS[att].name}</b> 进攻 ${T[ti][0]} 失败，损失${loss}兵力`);}
+ if(att===S.me||def===S.me)render(); checkEnd();}
+function aiTurn(i){const f=S.f[i];if(!f.alive)return;
+ f.gold+=income(i); f.tech+=terrCount(i)*(i===7?3:2); checkTech(i);
+ if(f.gold>70&&Math.random()<0.7){f.gold-=30;f.troops+=25}
+ if(i===4)f.troops+=5;
+ // 找可进攻的相邻领地（优先弱者，不打盟友）
+ let targets=[];S.t.forEach((t,ti)=>{if(t.o!==i&&f.ally!==t.o&&T[ti][5].some(j=>S.t[j].o===i))targets.push(ti)});
+ targets.sort((a,b)=>S.t[a].g-S.t[b].g);
+ if(targets.length&&f.troops>35&&Math.random()<0.75)attack(i,targets[0]);
+ else if(Math.random()<0.3){ // 增援边境
+   const mine=S.t.map((t,ti)=>t.o===i?ti:-1).filter(x=>x>=0);
+   if(mine.length&&f.troops>20){const ti=mine[Math.floor(Math.random()*mine.length)];f.troops-=10;S.t[ti].g+=10}}
+}
+function endTurn(){if(S.over)return;
+ const m=S.f[S.me];m.gold+=income(S.me);m.tech+=terrCount(S.me)*2;checkTech(S.me);
+ if(S.me===4)m.troops+=5;
+ // 随机事件
+ const ev=EVENTS[Math.floor(Math.random()*EVENTS.length)];
+ const v=ev[2]; if(ev[1]==='gold')m.gold=Math.max(0,m.gold+v);
+ if(ev[1]==='troops')m.troops=Math.max(0,m.troops+v);
+ if(ev[1]==='tech')m.tech+=v; if(ev[1]==='morale')m.morale=Math.max(0,Math.min(100,m.morale+v));
+ log(`📰 <b>${ev[0]}</b>（${ev[1]==='gold'?'💰':ev[1]==='troops'?'⚔':ev[1]==='tech'?'🔬':'❤'}${v>0?'+':''}${v}）`);
+ for(let i=0;i<8;i++)if(i!==S.me)aiTurn(i);
+ S.turn++; save(true);
+ if(!checkEnd()){log(`—— 第${S.turn}回合开始，你控制 ${terrCount(S.me)}/21 块领地 ——`);render()}}
+function checkEnd(){if(S.over)return true;
+ const mine=terrCount(S.me);
+ if(mine>=13)return finish(true,`你已控制 ${mine}/21 块领地，寰宇称霸！👑`);
+ if(mine===0)return finish(false,'你的势力已被灭亡……');
+ if(S.turn>30){let best=0;for(let i=1;i<8;i++)if(terrCount(i)>terrCount(best))best=i;
+   return finish(best===S.me,`30回合结束，${FACTIONS[best].name} 以 ${terrCount(best)} 块领地称霸。`)}
+ return false}
+function finish(win,msg){S.over=true;render();
+ document.getElementById('overlay').style.display='block';
+ document.getElementById('overlay').innerHTML=`<h2>${win?'👑 胜利！':'💀 败北'}</h2><p>${msg}</p>
+ <p>最终领地：${FACTIONS.map((f,i)=>`${f.name} ${terrCount(i)}`).join(' · ')}</p>
+ <button class="gold" onclick="showStart()">再来一局</button>`;return true}
+function save(auto){try{localStorage.setItem('world-strategy-save',JSON.stringify(S));if(!auto)log('💾 已存档')}catch(e){}}
+function load(){try{const s=localStorage.getItem('world-strategy-save');if(!s){log('没有存档');return}
+ S=JSON.parse(s);document.getElementById('overlay').style.display='none';log('📂 读档成功');render()}catch(e){log('读档失败')}}
+function showStart(){const ov=document.getElementById('overlay');ov.style.display='block';
+ ov.innerHTML=`<img src="world-cover.png" style="width:100%;max-width:640px;border-radius:14px" onerror="this.remove()"><h2>寰宇争霸</h2>
+ <p>22世纪，大能源枯竭之后，八大势力为争夺清洁能源「太素晶体」展开全球博弈。<br>
+ 回合制策略：征兵 · 发展 · 科研 · 外交结盟 · 扩张战争。<br>控制 <b>13/21</b> 块领地获胜，或在第30回合结束时领地最多者称霸。</p>
+ <p><b>选择你的势力：</b></p>`+
+ FACTIONS.map((f,i)=>`<div class="fac" onclick="start(${i})"><div class="dot" style="background:${f.color}"></div><b>${f.name}</b><small>首都 ${f.cap}<br>${f.trait}<br>${f.desc}</small></div>`).join('')+
+ `<div class="credit">AI 团队协作制作：DeepSeek 策划数值 · Gemini 世界观势力 · Groq 事件池 · OpenRouter 平衡评审 · 小Q 地名文案 · Blender 封面渲染 · jiumi 代码</div>`;}
+function start(i){document.getElementById('overlay').style.display='none';newGame(i)}
+showStart();
+// 占位渲染地图背景
+S={me:0,turn:1,sel:-1,over:false,f:FACTIONS.map(()=>({gold:0,troops:0,tech:0,morale:70,techLv:0,ally:-1,alive:true})),t:T.map(x=>({o:x[1],g:25}))};render();
+</script></body></html>
