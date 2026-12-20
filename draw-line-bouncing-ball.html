@@ -157,7 +157,7 @@ const show=id=>{document.querySelectorAll('.ov').forEach(o=>o.classList.remove('
 function theme(){const s=getComputedStyle(document.documentElement);['paper','grid','blk','crate','ink','blue','pink'].forEach(k=>C[k]=s.getPropertyValue('--'+k).trim())}
 function fit(){const w=document.body.clientWidth,h=document.body.clientHeight,nh=Math.max(560,Math.min(800,Math.round(W*h/w))),d=Math.min(window.devicePixelRatio||1,2);
   S=Math.min(w/W,h/nh);K=S*d;cv.style.width=W*S+'px';cv.style.height=nh*S+'px';cv.width=Math.round(W*K);cv.height=Math.round(nh*K);
-  if(nh!=H){H=nh;if(st=='play')load(lv)}H=nh;oy=(H-640)/2}
+  H=nh;oy=(H-640)/2}
 function load(n){
   lv=n;oy=(H-640)/2;const v=L[n];eng=Engine.create();eng.gravity.scale=.0013;eng.positionIterations=10;eng.velocityIterations=8;
   const w=eng.world,ext=Math.max(0,oy)+60;
@@ -170,7 +170,7 @@ function load(n){
   st='play';fx=[];dr=null;strokes=0;inks=[];trail=[];idle=0;$('ln').textContent='第 '+(n+1)+' 关　🪙'+SV.c}
 function start(n){show();$('hud').style.display='flex';load(n)}
 function win(){
-  st='won';const stars=strokes<=1?3:strokes<=3?2:1;SV.st[lv]=Math.max(SV.st[lv]||0,stars);SV.u=Math.max(SV.u||0,Math.min(lv+1,L.length-1));SV.c+=10;save();upc();buildLv();SFX.win();const x=(bl.position.x+pk.position.x)/2,y=(bl.position.y+pk.position.y)/2;
+  st='won';const stars=strokes<=1?3:strokes<=3?2:1;SV.st[lv]=Math.max(SV.st[lv]||0,stars);SV.u=Math.max(SV.u||0,Math.min(lv+1,L.length-1));const first=!SV.st[lv]||stars>0&&!win._c;win._c=1;SV.c+= (SV._seen&&SV._seen[lv])?1:10;SV._seen=SV._seen||{};SV._seen[lv]=1;save();upc();buildLv();SFX.win();const x=(bl.position.x+pk.position.x)/2,y=(bl.position.y+pk.position.y)/2;
   for(let i=0;i<70;i++){const a=Math.random()*6.283,s=1+Math.random()*4;fx.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,l:60+Math.random()*40,c:['#ffd400','#ffb300','#ff6f91','#4fc3f7'][i%4]})}
   setTimeout(()=>{if(st!='won')return;const last=lv==L.length-1;
     $('wt').textContent=last?'全部通关！':'过关啦！';$('wp').textContent=(last?'40 个关卡全部完成':'第 '+(lv+1)+' 关完成')+'　'+'⭐'.repeat(stars)+'　✏️'+strokes+'笔　金币 +10（共 '+SV.c+'）';
@@ -206,18 +206,18 @@ function draw(){
   trail.forEach((t,i)=>{cx.globalAlpha=i/trail.length*.25;cx.fillStyle=t.c;cx.beginPath();cx.arc(t.x,t.y,6,0,6.283);cx.fill()});cx.globalAlpha=1;skin(cx,bl.position.x,bl.position.y,R,0,SV.e);skin(cx,pk.position.x,pk.position.y,R,1,SV.e);
   if(dr){line(dr);pencil(cur)}
   fx.forEach(f=>{f.x+=f.vx;f.y+=f.vy;f.vy+=.12;f.l--;cx.fillStyle=f.c;cx.fillRect(f.x,f.y,5,5)});fx=fx.filter(f=>f.l>0)}
-function loop(){
-  requestAnimationFrame(loop);
+let _lt=0,_acc=0;function loop(t){
+  requestAnimationFrame(loop);const dt=Math.min((t||0)-_lt,100);_lt=t||0;
   if(eng&&(st=='play'||st=='won')){
-    if(!dr){Engine.update(eng,1000/120);Engine.update(eng,1000/120)}
+    if(!dr){_acc+=dt;let n=0;while(_acc>=1000/120&&n<8){Engine.update(eng,1000/120);_acc-=1000/120;n++}}else _acc=0;
     eng.world.bodies.slice().forEach(b=>{if(b.label=='ink'&&b.position.y>H+300)World.remove(eng.world,b)});
-    if(st=='play'){if(Math.hypot(bl.position.x-pk.position.x,bl.position.y-pk.position.y)<29)win();else if(bl.position.y>H+60||pk.position.y>H+60){st='lost';SFX.lose();show('fv')}else{idle=(bl.speed<.15&&pk.speed<.15&&strokes>0)?idle+1:0;if(idle==900)$('ln').textContent='卡住啦？点 ↩ 撤销或 ↻ 重开'}}trail.push({x:bl.position.x,y:bl.position.y,c:C.blue},{x:pk.position.x,y:pk.position.y,c:C.pink});if(trail.length>36)trail.splice(0,trail.length-36)}
+    if(st=='play'){if(Math.hypot(bl.position.x-pk.position.x,bl.position.y-pk.position.y)<29)win();else if(bl.position.y>H+60||pk.position.y>H+60||bl.position.x<-60||bl.position.x>W+60||pk.position.x<-60||pk.position.x>W+60){st='lost';SFX.lose();show('fv')}else{idle=(bl.speed<.15&&pk.speed<.15&&strokes>0)?idle+1:0;if(idle==900)$('ln').textContent='卡住啦？点 ↩ 撤销或 ↻ 重开'}}trail.push({x:bl.position.x,y:bl.position.y,c:C.blue},{x:pk.position.x,y:pk.position.y,c:C.pink});if(trail.length>36)trail.splice(0,trail.length-36)}
   draw()}
 // 操作：画线时世界暂停，抬手后线变成有重量的物体
 const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
-cv.onpointerdown=e=>{if(st!='play')return;e.preventDefault();cv.setPointerCapture(e.pointerId);cur=pos(e);dr=[cur]};
-cv.onpointermove=e=>{if(!dr)return;e.preventDefault();cur=pos(e);const q=dr[dr.length-1];if(Math.hypot(cur.x-q.x,cur.y-q.y)>4&&dr.length<500){dr.push(cur);if(dr.length%2)SFX.scr()}};
-cv.onpointerup=cv.onpointercancel=()=>{if(!dr)return;const d=dr;dr=null;if(st=='play')ink(d)};
+let pid=null;cv.onpointerdown=e=>{if(st!='play'||pid!==null)return;pid=e.pointerId;e.preventDefault();cv.setPointerCapture(e.pointerId);cur=pos(e);dr=[cur]};
+cv.onpointermove=e=>{if(!dr||e.pointerId!==pid)return;e.preventDefault();cur=pos(e);const q=dr[dr.length-1];if(Math.hypot(cur.x-q.x,cur.y-q.y)>4&&dr.length<500){dr.push(cur);if(dr.length%2)SFX.scr()}};
+cv.onpointerup=e=>{if(!dr||e.pointerId!==pid)return;pid=null;const d=dr;dr=null;if(st=='play')ink(d)};cv.onpointercancel=()=>{pid=null;dr=null};
 document.addEventListener('touchmove',e=>{if(!e.target.closest('#sk'))e.preventDefault()},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 // 按钮
