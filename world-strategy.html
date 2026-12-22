@@ -92,14 +92,18 @@ TILES.forEach(t=>{if(!(t[1] in civByEn)){const mj=MAJORS.find(m=>m.en===t[1]);
    color:mj?mj.color:`hsl(${[...t[1]].reduce((a,c)=>a+c.charCodeAt(0)*37,0)%360} 42% 52%)`});}});
 const HOME=TILES.map(t=>civByEn[t[1]]);
 let S=null;
-function newGame(meEn){
+let pendingMode='hegemony'; // hegemony=36块称霸 / global=180块全占
+function setMode(m){pendingMode=m;showStart()}
+function newGame(meEn,mode){
  const me=civByEn[meEn];
- S={me,turn:1,sel:-1,over:false,
+ S={me,turn:1,sel:-1,over:false,mode:mode||pendingMode||'hegemony',
   civ:CIVS.map((c,i)=>({gold:c.major?600:250,tech:0,techs:[],morale:70,alive:true,
     rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{},peaceCd:{}})),
   t:TILES.map((t,i)=>({o:HOME[i],pop:t[2],dev:25+((i*37)%35)+(CIVS[HOME[i]].major?15:0),
     army:Math.max(15,Math.min(220,Math.round(t[2]/4500))),moved:false}))};
- log(`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.20)}/${TILES.length}</b> 块地块（附庸计三分之一）或120回合结束时地块最多者称霸。`);
+ log(S.mode==='global'
+  ?`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。🌍 <b>全球征服模式</b>：直接占领全部 <b>${TILES.length}/${TILES.length}</b> 块地块才算通关，附庸地块不计入，也没有120回合上限。`
+  :`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.20)}/${TILES.length}</b> 块地块（附庸计三分之一）或120回合结束时地块最多者称霸。胜利后可继续征服全球。`);
  render();}
 const tilesOf=i=>S.t.map((t,ti)=>t.o===i?ti:-1).filter(x=>x>=0);
 const tileCount=i=>S.t.filter(t=>t.o===i).length;
@@ -150,7 +154,7 @@ function render(){
    if(dragMoved)return;select(+p.dataset.i)}));
  const m=S.civ[S.me];
  document.getElementById('res').textContent=
-  `${dateStr()} 第${S.turn}回合 · 💰${m.gold}(${income(S.me)>=0?'+':''}${income(S.me)}) ⚔${armyOf(S.me)} 👥${fmtPop(popOf(S.me))} 🔬${m.tech} ⭐威望${prestige(S.me)} 🗺${tileCount(S.me)}/${TILES.length}`;
+  `${dateStr()} 第${S.turn}回合 · 💰${m.gold}(${income(S.me)>=0?'+':''}${income(S.me)}) ⚔${armyOf(S.me)} 👥${fmtPop(popOf(S.me))} 🔬${m.tech} ⭐威望${prestige(S.me)} 🗺${tileCount(S.me)}/${TILES.length}${S.mode==='global'?' 🌍全球征服·目标180块全占':' 👑称霸·目标计分36'}`;
  renderPanel();}
 function select(i){
  // 已选己方地块且点相邻地块 -> 移动/进攻确认在面板里，点选切换目标
@@ -189,6 +193,9 @@ function renderPanel(){
   if(t.moved)info.innerHTML+='<br><small>该地块军队本回合已行动</small>';
  }
  if(i>=0&&S.t[i].o!==me){const o=S.t[i].o;
+  if(S.civ[o].vassalOf===me)
+   add(`🔓 解除${CIVS[o].name}的附庸关系`,()=>{S.civ[o].vassalOf=-1;setRel(me,o,rel(me,o)-30);
+     log(`🔓 <b>${CIVS[o].name}</b> 不再是你的附庸（全球征服需直接占领其地块时可用）`);render()},false,'red');
   if(!atWar(me,o)&&m.vassalOf!==o&&S.civ[o].vassalOf!==me)
    add(`⚔ 向${CIVS[o].name}宣战`,()=>declareWar(me,o),false,'red');
   if(atWar(me,o)){
@@ -382,23 +389,32 @@ function endTurn(){if(S.over)return;const _before={tiles:tileCount(S.me),gold:S.
   render()}}
 function scoreOf(i){return tileCount(i)+CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k)/3:0),0)}
 function checkEnd(){if(S.over)return true;
+ if(tileCount(S.me)===0)return finish(false,'你的文明已被灭亡……');
+ if(S.mode==='global'){
+  if(tileCount(S.me)>=TILES.length)
+   return finish(true,`🌍 你已直接占领全部 ${TILES.length}/${TILES.length} 块地块，全球一统！用时 ${S.turn} 回合。`);
+  return false} // 全球模式无120回合上限，附庸不计入
  const need=Math.ceil(TILES.length*.20);
  if(scoreOf(S.me)>=need)return finish(true,`你已控制 ${tileCount(S.me)} 块地块（计附庸 ${Math.floor(scoreOf(S.me))}），寰宇称霸！👑`);
- if(tileCount(S.me)===0)return finish(false,'你的文明已被灭亡……');
  if(S.turn>120){let best=0;CIVS.forEach((c,i)=>{if(scoreOf(i)>scoreOf(best))best=i});
   return finish(best===S.me,`120回合结束，${CIVS[best].name} 以 ${tileCount(best)} 块地块称霸。`)}
  return false}
+function continueGlobal(){if(!S)return;S.mode='global';S.over=false;
+ document.getElementById('overlay').style.display='none';
+ log(`🌍 <b>继续征服全球！</b>目标改为直接占领全部 ${TILES.length} 块地块（附庸不计，可先解除附庸再宣战），取消120回合上限。当前 ${tileCount(S.me)}/${TILES.length}。`);
+ save(true);render()}
 function finish(win,msg){S.over=true;render();
  const ov=document.getElementById('overlay');ov.style.display='block';
  const top=CIVS.map((c,i)=>[c.name,tileCount(i)]).filter(x=>x[1]>0)
    .sort((a,b)=>b[1]-a[1]).slice(0,8);
- ov.innerHTML=`<h2>${win?'👑 胜利！':'💀 败北'}</h2><p>${msg}</p>
+ ov.innerHTML=`<h2>${win?(S.mode==='global'?'🌍 全球一统！':'👑 胜利！'):'💀 败北'}</h2><p>${msg}</p>
  <p>最终版图：${top.map(x=>`${x[0]} ${x[1]}`).join(' · ')}</p>
+ ${win&&S.mode!=='global'?`<p><button class="gold" onclick="continueGlobal()" style="font-size:16px;padding:12px 26px">🌍 继续征服全球（占满180块）</button></p>`:''}
  <button class="gold" onclick="showStart()">再来一局</button>`;return true}
 function save(auto){try{localStorage.setItem('world-strategy-v2-save',JSON.stringify(S));
  if(!auto)log('💾 已存档')}catch(e){}}
 function load(){try{const s=localStorage.getItem('world-strategy-v2-save');
- if(!s){log('没有存档');return}S=JSON.parse(s);
+ if(!s){log('没有存档');return}S=JSON.parse(s);if(!S.mode)S.mode='hegemony';
  document.getElementById('overlay').style.display='none';log('📂 读档成功');render()}
  catch(e){log('读档失败')}}
 function showStart(){const ov=document.getElementById('overlay');ov.style.display='block';
@@ -406,8 +422,11 @@ function showStart(){const ov=document.getElementById('overlay');ov.style.displa
  <h2>寰宇争霸 v2</h2>
  <p>真实世界地图 · <b>${TILES.length} 块地块</b> · 模仿《文明时代2》玩法<br>
  选真实文明：招募军队、逐块征服、发展经济科技、宣战结盟收附庸。精锐/装甲招募需科技解锁，军力上限随科技提升。<br>
- 控制 <b>${Math.ceil(TILES.length*.20)}</b> 块地块称霸，或120回合结束时版图最大者胜。<br>
  <small>拖动平移 · 双指/按钮缩放 · 点地块操作 · ${FLAVOR[Math.floor(Math.random()*FLAVOR.length)]}</small></p>
+ <p><b>选择模式：</b><br>
+ <button class="${pendingMode==='hegemony'?'gold':''}" onclick="setMode('hegemony')" style="font-size:15px;padding:10px 18px;margin:4px">👑 称霸模式 · 计分36</button>
+ <button class="${pendingMode==='global'?'gold':''}" onclick="setMode('global')" style="font-size:15px;padding:10px 18px;margin:4px">🌍 全球征服 · 180块全占</button><br>
+ <small>${pendingMode==='global'?'直接占领全部180块才通关，附庸不计入，无120回合上限。':'控制计分36块称霸，或120回合结束时版图最大者胜；胜利后可继续征服全球。'}</small></p>
  <p><b>选择你的文明：</b></p>`+
  MAJORS.map(m=>`<div class="fac" onclick="start('${m.en}')"><span class="dot" style="background:${m.color}"></span><b>${m.name}</b><small>首都 ${m.cap} · ${m.trait}<br>${m.desc}</small></div>`).join('')+
  (localStorage.getItem('world-strategy-v2-save')?`<p><button class="gold" onclick="load()" style="font-size:16px;padding:12px 26px">📂 继续上次的游戏</button></p>`:'')+`<div class="credit">AI 团队协作：DeepSeek 策划数值 · Gemini 文明设定 · Groq 事件池 · OpenRouter 平衡评审 · 小Q 地名文案 · Blender 封面 · jiumi 代码<br>地图数据 Natural Earth（公共领域）· 技能 MapLibre 官方地图技能（MIT）</div>`;}
