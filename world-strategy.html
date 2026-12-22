@@ -60,8 +60,8 @@ const MAJORS=[
 {en:"Australia",name:"澳大利亚",cap:"堪培拉",color:"#ffb703",trait:"南半球绿洲",desc:"矿产收益+30%",bonus:{gold:1.2,def:1.1}}];
 // 科技（DeepSeek策划）
 const TECHS=[{n:"农业改良",g:200,e:"人口增长+25%"},{n:"商业体系",g:300,e:"金币收入+15%"},
-{n:"冶铁技术",g:250,e:"全军攻击+15%"},{n:"装甲工程",g:400,e:"全军攻防+10%"},
-{n:"航空学",g:500,e:"攻击+15%"},{n:"军事组织",g:350,e:"防御+15%，招募-10%"},
+{n:"冶铁技术",g:250,e:"攻击+15%，解锁精锐招募+60"},{n:"装甲工程",g:400,e:"攻防+10%，解锁装甲招募+120"},
+{n:"航空学",g:500,e:"攻击+15%，解锁航空招募+200"},{n:"军事组织",g:350,e:"防御+15%，招募-10%"},
 {n:"行政改革",g:450,e:"发展投资-25%，腐败减半"}];
 // 事件池（Groq 30条精选归一化 + Gemini历史事件 + 小Q风味）
 const EVENTS=[["金色麦田","gold",200,"风调雨顺，粮食盈余转化为税收"],["发现金矿","gold",420,"勘探队发现高纯度矿脉"],
@@ -96,7 +96,7 @@ function newGame(meEn){
  const me=civByEn[meEn];
  S={me,turn:1,sel:-1,over:false,
   civ:CIVS.map((c,i)=>({gold:c.major?600:250,tech:0,techs:[],morale:70,alive:true,
-    rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{}})),
+    rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{},peaceCd:{}})),
   t:TILES.map((t,i)=>({o:HOME[i],pop:t[2],dev:25+((i*37)%35)+(CIVS[HOME[i]].major?15:0),
     army:Math.max(15,Math.min(220,Math.round(t[2]/4500))),moved:false}))};
  log(`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.28)}/${TILES.length}</b> 块地块（附庸计四分之一）或120回合结束时地块最多者称霸。`);
@@ -107,6 +107,11 @@ const popOf=i=>tilesOf(i).reduce((a,ti)=>a+S.t[ti].pop,0);
 const armyOf=i=>tilesOf(i).reduce((a,ti)=>a+S.t[ti].army,0);
 function bonus(i,k){const m=CIVS[i].mj;return m&&m.bonus[k]?m.bonus[k]:1}
 function hasTech(i,n){return S.civ[i].techs.includes(n)}
+// 科技硬门（投票X）：高级招募需科技解锁，军力上限随地块与科技提升
+function armyCap(i){return 200+tileCount(i)*120+S.civ[i].techs.length*150}
+function recruitGate(i,n){if(n>=200&&!hasTech(i,'航空学'))return '需航空学';
+ if(n>=120&&!hasTech(i,'装甲工程'))return '需装甲工程';
+ if(n>=60&&!hasTech(i,'冶铁技术'))return '需冶铁技术';return ''}
 // 收入：DeepSeek公式+OpenRouter修正（开根号+规模腐败）
 function income(i){const ts=tilesOf(i);if(!ts.length)return 0;
  let g=ts.reduce((a,ti)=>a+Math.sqrt(S.t[ti].pop/1000)*(0.6+S.t[ti].dev/100)*9,0);
@@ -136,7 +141,7 @@ function render(){
  let h=`<g transform="translate(${view.x},${view.y}) scale(${view.k})">`;
  TILES.forEach((t,i)=>{const o=S.t[i].o;
   const tgt=S.sel>=0&&TILES[S.sel][6].includes(i)&&S.t[S.sel].o===S.me&&o!==S.me;
-  h+=`<path class="tile ${S.sel===i?'sel':''} ${tgt?'target':''}" d="${t[5]}" fill="${CIVS[o].color}" fill-opacity="${o===S.me?0.97:0.78}" data-i="${i}"/>`;});
+  h+=`<path class="tile ${S.sel===i?'sel':''} ${tgt?'target':''}" d="${t[5]}" fill="${CIVS[o].color}" fill-opacity="${o===S.me?0.97:0.78}" data-i="${i}"><title>${t[0]} · ${CIVS[o].name} · ⚔${S.t[i].army}</title></path>`;});
  TILES.forEach((t,i)=>{const big=t[2]>60000;
   if(view.k>2.2||big){h+=`<text class="tlabel" font-size="${fs}" x="${t[3]}" y="${t[4]}">${t[0]}</text>`;
    h+=`<text class="tnum" font-size="${ns}" x="${t[3]}" y="${t[4]+fs+2}">⚔${S.t[i].army}</text>`;}});
@@ -167,8 +172,12 @@ function renderPanel(){
   b.disabled=!!dis;b.className=cls||'';b.onclick=fn;btns.appendChild(b)};
  if(i>=0&&S.t[i].o===me){const t=S.t[i];
   const rc=Math.round(3*bonus(me,'recruit')*(hasTech(me,'军事组织')?.9:1));
-  add(`招募⚔+20 (💰${rc*20})`,()=>recruit(me,i,20),m.gold<rc*20||t.pop<200);
-  add(`招募⚔+60 (💰${rc*60})`,()=>recruit(me,i,60),m.gold<rc*60||t.pop<600);
+  const capLeft=armyCap(me)-armyOf(me);
+  add(`招募⚔+20 (💰${rc*20})`,()=>recruit(me,i,20),m.gold<rc*20||t.pop<200||t.recruited||capLeft<20);
+  add(recruitGate(me,60)?`🔒 精锐+60（${recruitGate(me,60)}）`:`精锐招募⚔+60 (💰${rc*60})`,()=>recruit(me,i,60),!!recruitGate(me,60)||m.gold<rc*60||t.pop<600||t.recruited||capLeft<60);
+  add(recruitGate(me,120)?`🔒 装甲+120（${recruitGate(me,120)}）`:`装甲招募⚔+120 (💰${rc*120})`,()=>recruit(me,i,120),!!recruitGate(me,120)||m.gold<rc*120||t.pop<1200||t.recruited||capLeft<120);
+  if(t.recruited)info.innerHTML+='<br><small>该地块本回合已招募（每地块每回合一次）</small>';
+  info.innerHTML+=`<br><small>军力上限 ${armyOf(me)}/${armyCap(me)}（科技可提升）</small>`;
   const dc=Math.round(40*Math.pow(t.dev/10+1,1.15)*bonus(me,'devCost')*(hasTech(me,'行政改革')?.75:1));
   add(`发展+5 (💰${dc})`,()=>{if(m.gold<dc||t.dev>=100)return;m.gold-=dc;t.dev=Math.min(100,t.dev+5);
     log(`${TILES[i][0]} 发展度升至 ${t.dev}`);render()},m.gold<dc||t.dev>=100);
@@ -200,14 +209,17 @@ function renderPanel(){
  add('💾 存档',()=>save());add('📂 读档',load);
  add('▶ 结束回合',endTurn,false,'gold');}
 function recruit(i,ti,n){const c=S.civ[i],t=S.t[ti];
+ if(recruitGate(i,n)||t.recruited||armyOf(i)+n>armyCap(i))return false;
  const cost=Math.round(3*bonus(i,'recruit')*(hasTech(i,'军事组织')?.9:1))*n;
  if(c.gold<cost||t.pop<n*10)return false;
- c.gold-=cost;t.pop-=n*10;t.army+=n;
+ c.gold-=cost;t.pop-=n*10;t.army+=n;t.recruited=true;
  if(i===S.me){log(`${TILES[ti][0]} 招募 ⚔+${n}`);render()}return true}
 function moveArmy(i,from,to){const a=S.t[from];if(a.moved||a.army<10)return;
  const send=Math.floor(a.army*.7);a.army-=send;S.t[to].army+=send;a.moved=true;
  if(i===S.me){log(`➡ ${send} 兵力移至 ${TILES[to][0]}`);S.sel=to;render()}}
-function declareWar(a,b){setWar(a,b,true);S.civ[a].warTurn[b]=S.turn;S.civ[b].warTurn[a]=S.turn;setRel(a,b,rel(a,b)-50);
+function declareWar(a,b){const cd=Math.max((S.civ[a].peaceCd||{})[b]||0,(S.civ[b].peaceCd||{})[a]||0);
+ if(S.turn<cd){if(a===S.me){log(`🕊 与 ${CIVS[b].name} 停战条约生效中，${cd-S.turn}回合后才能再宣战`);render()}return}
+ setWar(a,b,true);S.civ[a].warTurn[b]=S.turn;S.civ[b].warTurn[a]=S.turn;setRel(a,b,rel(a,b)-50);
  log(`⚔ <b>${CIVS[a].name}</b> 向 <b>${CIVS[b].name}</b> 宣战！`);
  // 附庸自动参战
  CIVS.forEach((c,k)=>{if(S.civ[k].vassalOf===b&&S.civ[k].alive)setWar(a,k,true);
@@ -218,9 +230,13 @@ function proposeAlly(a,b){const p=.35+rel(a,b)/150+(power(a)>power(b)?.15:0);
   log(`🤝 <b>${CIVS[a].name}</b> 与 <b>${CIVS[b].name}</b> 结盟！`)}
  else{setRel(a,b,rel(a,b)-5);log(`${CIVS[b].name} 拒绝了结盟`)}render()}
 function proposePeace(a,b){
- const losing=warScore(a,b)>=2||tileCount(b)<tileCount(a)||power(b)<power(a)*.7;
+ const warAge=S.turn-((S.civ[a].warTurn||{})[b]||S.turn);
+ if(warAge<2&&warScore(a,b)<1){log(`${CIVS[b].name}：战争刚开始，拒绝谈判！`);render();return}
+ const losing=warScore(a,b)>=2||(tileCount(b)<tileCount(a)&&warScore(a,b)>=1)||power(b)<power(a)*.7;
  if(losing||Math.random()<.4){setWar(a,b,false);setRel(a,b,rel(a,b)+20);
-  const indem=Math.min(S.civ[b].gold,Math.round(S.civ[b].gold*.15));
+  S.civ[a].peaceCd=S.civ[a].peaceCd||{};S.civ[b].peaceCd=S.civ[b].peaceCd||{};
+  S.civ[a].peaceCd[b]=S.turn+5;S.civ[b].peaceCd[a]=S.turn+5; // 停战条约5回合，防宣战求和刷赔款
+  const indem=warScore(a,b)>=1?Math.min(S.civ[b].gold,Math.round(S.civ[b].gold*.15)):0;
   if(losing&&indem>0){S.civ[b].gold-=indem;S.civ[a].gold+=indem}
   log(`🕊 <b>${CIVS[a].name}</b> 与 <b>${CIVS[b].name}</b> 停战${indem?'，赔款💰'+indem:''}`)}
  else log(`${CIVS[b].name} 拒绝停战，战争继续！`);render()}
@@ -268,9 +284,10 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
  // 招募：边境地块优先
  if(c.gold>120){const border=mine.filter(ti=>TILES[ti][6].some(j=>S.t[j].o!==i));
   const pool=border.length?border:mine;
-  let guard=0;
-  while(c.gold>100&&guard++<10){const ti=pool[Math.floor(Math.random()*pool.length)];
-   if(!recruit(i,ti,CIVS[i].major?40:20))break}}
+  let guard=0;const rn=hasTech(i,'装甲工程')?60:20;
+  while(c.gold>100&&guard++<10){const avail=pool.filter(ti=>!S.t[ti].recruited);
+   if(!avail.length)break;const ti=avail[Math.floor(Math.random()*avail.length)];
+   if(!recruit(i,ti,rn))break}}
  // 科技
  const nt=TECHS.find(t=>!c.techs.includes(t.n));
  if(nt&&c.gold>nt.g+80){c.gold-=nt.g;c.techs.push(nt.n);
@@ -321,7 +338,7 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
    const dest=TILES[ti][6].find(j=>TILES[j][6].some(k=>S.t[k].o!==i))??TILES[ti][6][0];
    if(dest!==undefined)moveArmy(i,ti,dest)}}
 }
-function endTurn(){if(S.over)return;
+function endTurn(){if(S.over)return;const _before={tiles:tileCount(S.me),gold:S.civ[S.me].gold,army:armyOf(S.me),turn:S.turn};
  // 结算所有文明
  CIVS.forEach((c,i)=>{if(!c.alive||tileCount(i)===0)return;
   let inc=income(i);
@@ -353,9 +370,16 @@ function endTurn(){if(S.over)return;
  const order=CIVS.map((c,i)=>i).filter(i=>i!==S.me&&S.civ[i].alive)
    .sort((a,b)=>tileCount(b)-tileCount(a));
  order.forEach(aiTurn);
- S.t.forEach(t=>t.moved=false);
+ S.t.forEach(t=>{t.moved=false;t.recruited=false});
  S.turn++;save(true);
- if(!checkEnd()){log(`—— ${dateStr()}，你控制 ${tileCount(S.me)}/${TILES.length} 块地块 ——`);render()}}
+ if(!checkEnd()){log(`—— ${dateStr()}，你控制 ${tileCount(S.me)}/${TILES.length} 块地块 ——`);
+  let toast=document.getElementById('turnToast');
+  if(!toast){toast=document.createElement('div');toast.id='turnToast';
+   toast.style.cssText='position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:50;background:rgba(3,16,32,.92);color:#ffd166;font:700 15px sans-serif;padding:10px 18px;border-radius:12px;border:1px solid #ffd166;pointer-events:none;text-align:center;max-width:92%';
+   document.body.appendChild(toast)}
+  toast.textContent=`第${_before.turn}回合结算：🗺${_before.tiles}→${tileCount(S.me)}块 · 💰${_before.gold}→${S.civ[S.me].gold} · ⚔${_before.army}→${armyOf(S.me)} · ⭐威望${prestige(S.me)}`;
+  toast.style.display='block';clearTimeout(toast._h);toast._h=setTimeout(()=>toast.style.display='none',3500);
+  render()}}
 function scoreOf(i){return tileCount(i)+CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k)*.25:0),0)}
 function checkEnd(){if(S.over)return true;
  const need=Math.ceil(TILES.length*.28);
@@ -381,7 +405,7 @@ function showStart(){const ov=document.getElementById('overlay');ov.style.displa
  ov.innerHTML=`<img src="world-cover.png" style="width:100%;max-width:640px;border-radius:14px" onerror="this.remove()">
  <h2>寰宇争霸 v2</h2>
  <p>真实世界地图 · <b>${TILES.length} 块地块</b> · 模仿《文明时代2》玩法<br>
- 选真实文明：招募军队、逐块征服、发展经济科技、宣战结盟收附庸。<br>
+ 选真实文明：招募军队、逐块征服、发展经济科技、宣战结盟收附庸。精锐/装甲招募需科技解锁，军力上限随科技提升。<br>
  控制 <b>${Math.ceil(TILES.length*.28)}</b> 块地块称霸，或120回合结束时版图最大者胜。<br>
  <small>拖动平移 · 双指/按钮缩放 · 点地块操作 · ${FLAVOR[Math.floor(Math.random()*FLAVOR.length)]}</small></p>
  <p><b>选择你的文明：</b></p>`+
