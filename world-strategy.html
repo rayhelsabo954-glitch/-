@@ -97,7 +97,7 @@ function setMode(m){pendingMode=m;showStart()}
 function newGame(meEn,mode){
  const me=civByEn[meEn];
  S={me,turn:1,sel:-1,over:false,mode:mode||pendingMode||'hegemony',
-  civ:CIVS.map((c,i)=>({gold:c.major?600:250,tech:0,techs:[],morale:70,alive:true,
+  civ:CIVS.map((c,i)=>({gold:c.major?600:350,tech:0,techs:[],morale:70,alive:true,
     rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{},peaceCd:{}})),
   t:TILES.map((t,i)=>({o:HOME[i],pop:t[2],dev:25+((i*37)%35)+(CIVS[HOME[i]].major?15:0),
     army:Math.max(15,Math.min(220,Math.round(t[2]/4500))),moved:false}))};
@@ -118,11 +118,11 @@ function recruitGate(i,n){if(n>=200&&!hasTech(i,'航空学'))return '需航空�
  if(n>=60&&!hasTech(i,'冶铁技术'))return '需冶铁技术';return ''}
 // 收入：DeepSeek公式+OpenRouter修正（开根号+规模腐败）
 function income(i){const ts=tilesOf(i);if(!ts.length)return 0;
- let g=ts.reduce((a,ti)=>a+Math.sqrt(S.t[ti].pop/1000)*(0.6+S.t[ti].dev/100)*9,0);
+ let g=ts.reduce((a,ti)=>a+Math.sqrt(S.t[ti].pop/1000)*(0.6+S.t[ti].dev/100)*5.5,0);
  g*=bonus(i,'gold');if(hasTech(i,'商业体系'))g*=1.15;
  const corrupt=Math.max(.5,1-Math.max(0,ts.length-10)*.02*(hasTech(i,'行政改革')?.5:1));
  g*=corrupt;
- const upkeep=armyOf(i)*.03;
+ const upkeep=armyOf(i)*.05;
  return Math.round(g-upkeep)}
 function rel(a,b){return S.civ[a].rel[b]||0}
 function setRel(a,b,v){S.civ[a].rel[b]=Math.max(-100,Math.min(100,v));S.civ[b].rel[a]=S.civ[a].rel[b]}
@@ -347,13 +347,13 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
 }
 function endTurn(){if(S.over)return;const _before={tiles:tileCount(S.me),gold:S.civ[S.me].gold,army:armyOf(S.me),turn:S.turn};
  // 结算所有文明
- CIVS.forEach((c,i)=>{if(!c.alive||tileCount(i)===0)return;
+ CIVS.forEach((_,i)=>{const c=S.civ[i];if(!c.alive||tileCount(i)===0)return; // 修复:原取CIVS静态对象无alive,全文明被跳过无回合收入
   let inc=income(i);
   if(c.vassalOf>=0&&S.civ[c.vassalOf].alive){const tribute=Math.max(0,Math.round(inc*.10));
     inc-=tribute;S.civ[c.vassalOf].gold+=tribute;
     S.civ[c.vassalOf].gold-=tileCount(i)*5; // 驻军费（OpenRouter修正）
     if(Math.random()<.02+(rel(i,c.vassalOf)<0?.05:0)){ // 叛变
-      log(`🔥 <b>${c.name}</b> 脱离 ${CIVS[c.vassalOf].name}，恢复独立！`);
+      log(`🔥 <b>${CIVS[i].name}</b> 脱离 ${CIVS[c.vassalOf].name}，恢复独立！`);
       setRel(i,c.vassalOf,-60);c.vassalOf=-1}}
   c.gold=Math.max(0,c.gold+inc);
   c.tech+=Math.round(Math.sqrt(popOf(i)/1000)*bonus(i,'tech'));
