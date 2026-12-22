@@ -22,7 +22,7 @@ svg{width:100%;height:100%;display:block}
 .btns{display:flex;flex-wrap:wrap;gap:7px}
 button{background:#174a7c;color:#fff;border:1px solid #3d7ab5;padding:9px 12px;border-radius:10px;font-size:13.5px;cursor:pointer}
 button:active{transform:scale(.97)}button:disabled{opacity:.38}
-button.gold{background:#b8860b;border-color:#ffd166;font-weight:700}
+button.gold{background:#b8860b;border-color:#ffd166;font-weight:700;padding:11px 18px;font-size:15px}
 button.red{background:#8c2b2b;border-color:#e06666}
 button.green{background:#1d6b4f;border-color:#3fae82}
 #log{max-height:110px;overflow-y:auto;padding:7px 12px;font-size:12px;line-height:1.65;background:#061627;color:#bcd3ee}
@@ -171,7 +171,7 @@ function renderPanel(){
   // 相邻目标快捷按钮
   TILES[i][6].forEach(j=>{const o=S.t[j].o;
    if(o===me)add(`➡ 移兵至${TILES[j][0]}`,()=>moveArmy(me,i,j),t.army<10||t.moved);
-   else if(atWar(me,o))add(`⚔ 进攻${TILES[j][0]}(⚔${S.t[j].army})`,()=>attack(me,i,j),t.army<10||t.moved,'red');
+   else if(atWar(me,o)){const wp=Math.max(5,Math.min(95,Math.round(100*t.army*.8/(t.army*.8+S.t[j].army*1.44))));add(`⚔ 进攻${TILES[j][0]}(⚔${S.t[j].army}·胜率约${wp}%)`,()=>attack(me,i,j),t.army<10||t.moved,'red')}
   });
   if(t.moved)info.innerHTML+='<br><small>该地块军队本回合已行动</small>';
  }
@@ -190,7 +190,7 @@ function renderPanel(){
  }
  // 科技
  const nextTech=TECHS.find(t=>!m.techs.includes(t.n));
- if(nextTech)add(`🔬 ${nextTech.n} (💰${nextTech.g})`,()=>{
+ if(nextTech)add(`🔬 ${nextTech.n}·${nextTech.e} (💰${nextTech.g})`,()=>{
    if(m.gold<nextTech.g)return;m.gold-=nextTech.g;m.techs.push(nextTech.n);
    log(`🔬 科技突破：<b>${nextTech.n}</b>（${nextTech.e}）`);render()},m.gold<nextTech.g);
  add('💾 存档',()=>save());add('📂 读档',load);
@@ -254,7 +254,7 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
  if(c.gold>120){const border=mine.filter(ti=>TILES[ti][6].some(j=>S.t[j].o!==i));
   const pool=border.length?border:mine;
   let guard=0;
-  while(c.gold>150&&guard++<6){const ti=pool[Math.floor(Math.random()*pool.length)];
+  while(c.gold>100&&guard++<10){const ti=pool[Math.floor(Math.random()*pool.length)];
    if(!recruit(i,ti,CIVS[i].major?40:20))break}}
  // 科技
  const nt=TECHS.find(t=>!c.techs.includes(t.n));
@@ -270,12 +270,12 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
     setWar(i,k,false);setRel(i,k,rel(i,k)+15);
     log(`🕊 ${CIVS[i].name} 与 ${CIVS[k].name} 停战`)}});
   // 宣战扩张（大国积极，小国保守）
-  const agg=CIVS[i].major?.30:.06;
+  const agg=CIVS[i].major?.55:.12;
   if(Math.random()<agg){
    const targets=new Set();
    mine.forEach(ti=>TILES[ti][6].forEach(j=>{const o=S.t[j].o;
      if(o!==i&&!c.ally[o]&&S.civ[o].vassalOf!==i&&c.vassalOf!==o)targets.add(o)}));
-   const list=[...targets].filter(o=>power(i)>power(o)*(CIVS[i].major?1.5:2.2)&&rel(i,o)<30)
+   const list=[...targets].filter(o=>power(i)>power(o)*(CIVS[i].major?1.15:1.6)&&rel(i,o)<30)
      .sort((a,b)=>power(a)-power(b));
    if(list.length)declareWar(i,list[0]);
   }
@@ -290,12 +290,17 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
  let best=null;
  mine.forEach(ti=>{if(S.t[ti].moved||S.t[ti].army<25)return;
   TILES[ti][6].forEach(j=>{const o=S.t[j].o;
-   if(o!==i&&atWar(i,o)&&S.t[ti].army>S.t[j].army*1.45){
+   if(o!==i&&atWar(i,o)&&S.t[ti].army>S.t[j].army*1.2){
     const score=S.t[ti].army/(S.t[j].army+5);
     if(!best||score>best[0])best=[score,ti,j]}})});
- if(best)attack(i,best[1],best[2]);
+ let atkN=0;while(best&&atkN++<3){attack(i,best[1],best[2]);best=null;
+  mine.forEach(ti=>{if(S.t[ti].moved||S.t[ti].army<25)return;
+   TILES[ti][6].forEach(j=>{const o=S.t[j].o;
+    if(o!==i&&atWar(i,o)&&S.t[ti].army>S.t[j].army*1.2){
+     const score=S.t[ti].army/(S.t[j].army+5);
+     if(!best||score>best[0])best=[score,ti,j]}})});}
  // 移兵向边境
- else if(Math.random()<.4){const inner=mine.filter(ti=>!S.t[ti].moved&&S.t[ti].army>40&&
+ if(!atkN&&Math.random()<.4){const inner=mine.filter(ti=>!S.t[ti].moved&&S.t[ti].army>40&&
    TILES[ti][6].every(j=>S.t[j].o===i));
   if(inner.length){const ti=inner[0];
    const dest=TILES[ti][6].find(j=>TILES[j][6].some(k=>S.t[k].o!==i))??TILES[ti][6][0];
@@ -366,7 +371,7 @@ function showStart(){const ov=document.getElementById('overlay');ov.style.displa
  <small>拖动平移 · 双指/按钮缩放 · 点地块操作 · ${FLAVOR[Math.floor(Math.random()*FLAVOR.length)]}</small></p>
  <p><b>选择你的文明：</b></p>`+
  MAJORS.map(m=>`<div class="fac" onclick="start('${m.en}')"><span class="dot" style="background:${m.color}"></span><b>${m.name}</b><small>首都 ${m.cap} · ${m.trait}<br>${m.desc}</small></div>`).join('')+
- `<div class="credit">AI 团队协作：DeepSeek 策划数值 · Gemini 文明设定 · Groq 事件池 · OpenRouter 平衡评审 · 小Q 地名文案 · Blender 封面 · jiumi 代码<br>地图数据 Natural Earth（公共领域）· 技能 MapLibre 官方地图技能（MIT）</div>`;}
+ (localStorage.getItem('world-strategy-v2-save')?`<p><button class="gold" onclick="load()" style="font-size:16px;padding:12px 26px">📂 继续上次的游戏</button></p>`:'')+`<div class="credit">AI 团队协作：DeepSeek 策划数值 · Gemini 文明设定 · Groq 事件池 · OpenRouter 平衡评审 · 小Q 地名文案 · Blender 封面 · jiumi 代码<br>地图数据 Natural Earth（公共领域）· 技能 MapLibre 官方地图技能（MIT）</div>`;}
 function start(en){document.getElementById('overlay').style.display='none';resetView();newGame(en)}
 // ===== 地图平移缩放 =====
 let dragMoved=false;
