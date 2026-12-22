@@ -258,7 +258,7 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
    if(!recruit(i,ti,CIVS[i].major?40:20))break}}
  // 科技
  const nt=TECHS.find(t=>!c.techs.includes(t.n));
- if(nt&&c.gold>nt.g+250&&Math.random()<.5){c.gold-=nt.g;c.techs.push(nt.n);
+ if(nt&&c.gold>nt.g+80){c.gold-=nt.g;c.techs.push(nt.n);
   if(CIVS[i].major)log(`🔬 ${CIVS[i].name} 研发了 ${nt.n}`)}
  // 发展
  if(c.gold>600&&Math.random()<.5){const ti=mine[Math.floor(Math.random()*mine.length)];
@@ -270,7 +270,7 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
     setWar(i,k,false);setRel(i,k,rel(i,k)+15);
     log(`🕊 ${CIVS[i].name} 与 ${CIVS[k].name} 停战`)}});
   // 宣战扩张（大国积极，小国保守）
-  const agg=CIVS[i].major?.55:.12;
+  const agg=(CIVS[i].major?.55:.12)+Math.min(.25,S.turn*.003);
   if(Math.random()<agg){
    const targets=new Set();
    mine.forEach(ti=>TILES[ti][6].forEach(j=>{const o=S.t[j].o;
