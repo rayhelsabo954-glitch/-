@@ -96,10 +96,10 @@ function newGame(meEn){
  const me=civByEn[meEn];
  S={me,turn:1,sel:-1,over:false,
   civ:CIVS.map((c,i)=>({gold:c.major?600:250,tech:0,techs:[],morale:70,alive:true,
-    rel:{},war:{},ally:{},vassalOf:-1})),
+    rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{}})),
   t:TILES.map((t,i)=>({o:HOME[i],pop:t[2],dev:25+((i*37)%35)+(CIVS[HOME[i]].major?15:0),
     army:Math.max(15,Math.min(220,Math.round(t[2]/4500))),moved:false}))};
- log(`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.28)}/${TILES.length}</b> 块地块（附庸计半）或120回合结束时地块最多者称霸。`);
+ log(`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.28)}/${TILES.length}</b> 块地块（附庸计四分之一）或120回合结束时地块最多者称霸。`);
  render();}
 const tilesOf=i=>S.t.map((t,ti)=>t.o===i?ti:-1).filter(x=>x>=0);
 const tileCount=i=>S.t.filter(t=>t.o===i).length;
@@ -121,6 +121,10 @@ function atWar(a,b){return !!S.civ[a].war[b]}
 function setWar(a,b,on){S.civ[a].war[b]=on;S.civ[b].war[a]=on;
  if(on){S.civ[a].ally[b]=S.civ[b].ally[a]=false}}
 function power(i){return armyOf(i)*(1+S.civ[i].techs.length*.06)*bonus(i,'atk')}
+// 威望（参考文明时代2，loud建议）：地块+人口+军队+科技+附庸综合
+function prestige(i){const vassals=CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k):0),0);
+ return Math.round(tileCount(i)*12+popOf(i)/8000+armyOf(i)*.35+S.civ[i].techs.length*25+vassals*4)}
+function warScore(a,b){return S.civ[a].warScore[b]||0}
 function fmtPop(k){return k>=100000?(k/100000).toFixed(1)+'亿':k>=10000?(k/10000).toFixed(1)+'千万':Math.round(k/10)/100+'万'}
 function log(m){const el=document.getElementById('log');if(el)el.innerHTML=`<div>${S?dateStr():'—'} · ${m}</div>`+el.innerHTML}
 function dateStr(){const y=2026+Math.floor((S.turn-1)/12),m=(S.turn-1)%12+1;return `${y}年${m}月`}
@@ -133,15 +137,15 @@ function render(){
  TILES.forEach((t,i)=>{const o=S.t[i].o;
   const tgt=S.sel>=0&&TILES[S.sel][6].includes(i)&&S.t[S.sel].o===S.me&&o!==S.me;
   h+=`<path class="tile ${S.sel===i?'sel':''} ${tgt?'target':''}" d="${t[5]}" fill="${CIVS[o].color}" fill-opacity="${o===S.me?0.97:0.78}" data-i="${i}"/>`;});
- TILES.forEach((t,i)=>{const big=t[2]>25000||CIVS[S.t[i].o].major;
-  if(view.k>1.6||big){h+=`<text class="tlabel" font-size="${fs}" x="${t[3]}" y="${t[4]}">${t[0]}</text>`;
+ TILES.forEach((t,i)=>{const big=t[2]>60000;
+  if(view.k>2.2||big){h+=`<text class="tlabel" font-size="${fs}" x="${t[3]}" y="${t[4]}">${t[0]}</text>`;
    h+=`<text class="tnum" font-size="${ns}" x="${t[3]}" y="${t[4]+fs+2}">⚔${S.t[i].army}</text>`;}});
  h+='</g>';svg.innerHTML=h;
  svg.querySelectorAll('.tile').forEach(p=>p.addEventListener('click',e=>{
    if(dragMoved)return;select(+p.dataset.i)}));
  const m=S.civ[S.me];
  document.getElementById('res').textContent=
-  `${dateStr()} 第${S.turn}回合 · 💰${m.gold}(${income(S.me)>=0?'+':''}${income(S.me)}) ⚔${armyOf(S.me)} 👥${fmtPop(popOf(S.me))} 🔬${m.tech} ❤${m.morale} 🗺${tileCount(S.me)}/${TILES.length}`;
+  `${dateStr()} 第${S.turn}回合 · 💰${m.gold}(${income(S.me)>=0?'+':''}${income(S.me)}) ⚔${armyOf(S.me)} 👥${fmtPop(popOf(S.me))} 🔬${m.tech} ⭐威望${prestige(S.me)} 🗺${tileCount(S.me)}/${TILES.length}`;
  renderPanel();}
 function select(i){
  // 已选己方地块且点相邻地块 -> 移动/进攻确认在面板里，点选切换目标
@@ -180,7 +184,7 @@ function renderPanel(){
    add(`⚔ 向${CIVS[o].name}宣战`,()=>declareWar(me,o),false,'red');
   if(atWar(me,o)){
    add('🕊 求和',()=>proposePeace(me,o),false,'green');
-   add('👑 要求附庸',()=>demandVassal(me,o),power(me)<power(o)*1.6,'gold');
+   add(`👑 要求附庸(威望${prestige(me)}vs${prestige(o)}·战分${warScore(me,o)})`,()=>demandVassal(me,o),!!canVassal(me,o),'gold');
   }else if(S.civ[o].vassalOf!==me){
    add(m.ally[o]?'🤝 已结盟':'🤝 结盟',()=>proposeAlly(me,o),!!m.ally[o],'green');
    add('🎁 赠礼💰100',()=>{if(m.gold<100)return;m.gold-=100;
@@ -203,7 +207,7 @@ function recruit(i,ti,n){const c=S.civ[i],t=S.t[ti];
 function moveArmy(i,from,to){const a=S.t[from];if(a.moved||a.army<10)return;
  const send=Math.floor(a.army*.7);a.army-=send;S.t[to].army+=send;a.moved=true;
  if(i===S.me){log(`➡ ${send} 兵力移至 ${TILES[to][0]}`);S.sel=to;render()}}
-function declareWar(a,b){setWar(a,b,true);setRel(a,b,rel(a,b)-50);
+function declareWar(a,b){setWar(a,b,true);S.civ[a].warTurn[b]=S.turn;S.civ[b].warTurn[a]=S.turn;setRel(a,b,rel(a,b)-50);
  log(`⚔ <b>${CIVS[a].name}</b> 向 <b>${CIVS[b].name}</b> 宣战！`);
  // 附庸自动参战
  CIVS.forEach((c,k)=>{if(S.civ[k].vassalOf===b&&S.civ[k].alive)setWar(a,k,true);
@@ -214,17 +218,27 @@ function proposeAlly(a,b){const p=.35+rel(a,b)/150+(power(a)>power(b)?.15:0);
   log(`🤝 <b>${CIVS[a].name}</b> 与 <b>${CIVS[b].name}</b> 结盟！`)}
  else{setRel(a,b,rel(a,b)-5);log(`${CIVS[b].name} 拒绝了结盟`)}render()}
 function proposePeace(a,b){
- const losing=tileCount(b)<tileCount(a)||power(b)<power(a)*.7;
+ const losing=warScore(a,b)>=2||tileCount(b)<tileCount(a)||power(b)<power(a)*.7;
  if(losing||Math.random()<.4){setWar(a,b,false);setRel(a,b,rel(a,b)+20);
   const indem=Math.min(S.civ[b].gold,Math.round(S.civ[b].gold*.15));
   if(losing&&indem>0){S.civ[b].gold-=indem;S.civ[a].gold+=indem}
   log(`🕊 <b>${CIVS[a].name}</b> 与 <b>${CIVS[b].name}</b> 停战${indem?'，赔款💰'+indem:''}`)}
  else log(`${CIVS[b].name} 拒绝停战，战争继续！`);render()}
+function canVassal(a,b){ // 全队投票ACD+威望：冷却/交战丢地/计分四分之一
+ if(S.turn<S.civ[a].vassalCd)return '附庸谈判冷却中';
+ if(!atWar(a,b))return '须先交战';
+ if(warScore(a,b)<1)return '须先攻占其地块（战争分数≥1）';
+ if(prestige(a)<prestige(b)*1.5)return '威望不足对方1.5倍';
+ return ''}
 function demandVassal(a,b){
- if(power(a)>=power(b)*2.2||(power(a)>=power(b)*1.6&&Math.random()<.6)){
+ const why=canVassal(a,b);
+ if(why){log(`👑 附庸谈判未成：${why}`);render();return}
+ S.civ[a].vassalCd=S.turn+3; // A冷却3回合，失败也冷却防反复点
+ const p=Math.min(.9,.35+warScore(a,b)*.15+(prestige(a)/Math.max(1,prestige(b))-1.5)*.2);
+ if(Math.random()<p){
   setWar(a,b,false);S.civ[b].vassalOf=a;setRel(a,b,30);
-  log(`👑 <b>${CIVS[b].name}</b> 臣服于 <b>${CIVS[a].name}</b>，成为附庸！`)}
- else log(`${CIVS[b].name} 宁死不降，拒绝附庸！`);render()}
+  log(`👑 <b>${CIVS[b].name}</b> 臣服于 <b>${CIVS[a].name}</b>（威望${prestige(a)} vs ${prestige(b)}，战争分数${warScore(a,b)}），成为附庸！`)}
+ else log(`${CIVS[b].name} 宁死不降，拒绝附庸！（谈判冷却3回合）`);render()}
 function attack(att,from,to){
  const def=S.t[to].o,A=S.t[from],D=S.t[to];
  if(A.moved||A.army<10)return;
@@ -239,6 +253,7 @@ function attack(att,from,to){
   const oldPop=D.pop;
   S.t[to]={o:att,pop:Math.round(oldPop*.97),dev:Math.max(10,D.dev-8),army:left,moved:true};
   S.civ[att].morale=Math.min(100,S.civ[att].morale+2);
+  S.civ[att].warScore[def]=(S.civ[att].warScore[def]||0)+1;S.civ[def].warScore[att]=(S.civ[def].warScore[att]||0)-1;
   log(`⚔ <b>${CIVS[att].name}</b> 攻占 <b>${TILES[to][0]}</b>（${CIVS[def].name}，投入${send}余${left}）`);
   if(tileCount(def)===0){S.civ[def].alive=false;S.civ[def].vassalOf=-1;
    log(`💀 <b>${CIVS[def].name}</b> 已被灭亡！`)}
@@ -341,7 +356,7 @@ function endTurn(){if(S.over)return;
  S.t.forEach(t=>t.moved=false);
  S.turn++;save(true);
  if(!checkEnd()){log(`—— ${dateStr()}，你控制 ${tileCount(S.me)}/${TILES.length} 块地块 ——`);render()}}
-function scoreOf(i){return tileCount(i)+CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k)*.5:0),0)}
+function scoreOf(i){return tileCount(i)+CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k)*.25:0),0)}
 function checkEnd(){if(S.over)return true;
  const need=Math.ceil(TILES.length*.28);
  if(scoreOf(S.me)>=need)return finish(true,`你已控制 ${tileCount(S.me)} 块地块（计附庸 ${Math.floor(scoreOf(S.me))}），寰宇称霸！👑`);
