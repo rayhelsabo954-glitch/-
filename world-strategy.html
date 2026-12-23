@@ -38,8 +38,13 @@ button.green{background:#1d6b4f;border-color:#3fae82}
 #guide .gdot{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#174a7c;border:1px solid #3d7ab5;margin-right:4px;font-size:12px}
 #guide .gdot.on{background:#b8860b;border-color:#ffd166;font-weight:700}
 #guide .gdot.done{background:#1d6b4f;border-color:#3fae82}
-button.guidePulse{outline:3px solid #ffd166;outline-offset:2px;animation:gpulse 1s infinite}
-.tile.guidePulse{stroke:#ffd166;stroke-width:2.4;animation:gpulse 1s infinite}
+button.guidePulse{outline:3px solid #ffd166;outline-offset:2px;animation:gpulse 1s infinite;font-weight:700}
+.tile.guidePulse{stroke:#ffd166;stroke-width:3;animation:gpulse 1s infinite}
+.tile.guideEnemy{stroke:#ff5a5a;stroke-width:3;animation:gpulse 1s infinite}
+.tile.guideDim{opacity:.32;pointer-events:none}
+button.guideDimBtn{opacity:.28!important}
+#guide .gskip{float:right;background:transparent;border:1px solid #3d7ab5;color:#9db9d9;padding:2px 10px;border-radius:12px;font-size:12px}
+#guide .gnext{font-size:16px}
 @keyframes gpulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.55)}}
 .credit{font-size:11px;color:#6f8cae;margin:14px auto;line-height:1.8;max-width:660px}
 </style></head><body>
@@ -102,8 +107,22 @@ TILES.forEach(t=>{if(!(t[1] in civByEn)){const mj=MAJORS.find(m=>m.en===t[1]);
 const HOME=TILES.map(t=>civByEn[t[1]]);
 let S=null;
 let pendingMode='hegemony'; // hegemony=36块称霸 / global=180块全占
-// ===== 第一分钟引导（独立状态，不写入存档 S）=====
-let guide={step:-1,declared:false,attacked:false}; // -1未开局 0选地块 1招募/进攻 2结束回合 3完成
+// ===== 第一分钟引导·第二轮（强制单步，独立状态，不写入存档 S）=====
+// step: -1未开局 0选推荐地块 1招募 2选敌块 3宣战 4进攻 5结束回合 6完成/跳过
+// 强制单步：每步只亮一个具体可点目标，其余地块/按钮变暗且不可点，点完才亮下一步。
+let guide={step:-1,tile:-1,enemy:-1};
+function guideActive(){return guide.step>=0&&guide.step<6}
+function guideTargetTile(){return guide.step===0?guide.tile:guide.step===2?guide.enemy:-1}
+function guideAllowedBtn(){return guide.step===1?'recruit':guide.step===3?'declare':guide.step===4?'attack:'+guide.enemy:guide.step===5?'endTurn':''}
+function pickGuideTiles(){ // 推荐：边境己方地块中，招募后对最弱邻居胜率最高的一块
+ let best=null;
+ tilesOf(S.me).forEach(ti=>{if(S.t[ti].pop<200)return;
+  TILES[ti][6].forEach(j=>{if(S.t[j].o===S.me)return;
+   const r=(S.t[ti].army+20)/(S.t[j].army*1.44+5);
+   if(!best||r>best.r)best={ti,j,r}})});
+ if(best){guide.tile=best.ti;guide.enemy=best.j}
+ else{const mine=tilesOf(S.me);guide.tile=mine.length?mine[0]:-1;guide.enemy=-1}}
+function skipGuide(){guide.step=6;showToast('已跳过引导，自由操作：选地块 → 招募/进攻 → 结束回合');render()}
 function guideObjective(){if(!S)return '🎯 选一个文明开始：占地扩张，达成目标即获胜。';
  return S.mode==='global'
   ?`🎯 <b>获胜目标：直接占领全部 ${TILES.length}/${TILES.length} 块地块</b>（附庸不计、无回合上限），当前 ${tileCount(S.me)}/${TILES.length} 块。`
@@ -116,19 +135,26 @@ function showToast(msg,ms){let t=document.getElementById('turnToast');
  t._h=setTimeout(()=>t.style.display='none',ms||3500)}
 function applyGuide(){const g=document.getElementById('guide');if(!g||!S)return;
  if(guide.step<0){g.innerHTML=guideObjective();return}
- const dot=n=>`<span class="gdot ${guide.step===n?'on':guide.step>n?'done':''}">${guide.step>n?'✓':n+1}</span>`;
- let stepHtml='';
- if(guide.step===0)stepHtml=`${dot(0)}<span class="gstep"><b>第一步：点一块你自己的地块</b>（已金色高亮，优先选与邻国接壤的边境地块）。开局 💰${S.civ[S.me].gold} · 每回合收入约 ${income(S.me)>=0?'+':''}${income(S.me)} · 总兵力 ⚔${armyOf(S.me)}/${armyCap(S.me)}。</span>`;
- else if(guide.step===1)stepHtml=guide.declared&&!guide.attacked
-  ?`${dot(0)}${dot(1)}<span class="gstep"><b>第二步：点回你接壤的己方地块，再点红色「⚔ 进攻」按钮</b>。胜率 = 出征兵力（驻军的 80%）与守军（有主场加成）对比的估算，&gt;70% 较稳、&lt;50% 先招募集结再打。</span>`
-  :`${dot(0)}${dot(1)}<span class="gstep"><b>第二步：点高亮的「招募⚔+20」壮大驻军</b>；想打仗就先点相邻的敌方地块宣战，再回己方地块进攻。进攻按钮上的胜率 = 出征兵力（驻军 80%）对比守军（主场加成）的估算，&gt;70% 较稳、&lt;50% 先招募。</span>`;
- else if(guide.step===2)stepHtml=`${dot(0)}${dot(1)}${dot(2)}<span class="gstep"><b>第三步：点高亮的「▶ 结束回合」</b>，结算收入、人口增长，并轮到其他文明行动。</span>`;
- else stepHtml=`✅ <span class="gstep"><b>第一回合完成！</b>之后每回合重复：选地块 → 招募/进攻 → 结束回合，逐步扩张版图。</span>`;
- g.innerHTML=`<div class="gobj">${guideObjective()}</div><div>${stepHtml}</div>`;
- // 高亮当前步要点的按钮
- const want=guide.step===1?['recruit','attack','declare']:guide.step===2?['endTurn']:[];
- document.querySelectorAll('#btns button[data-guide]').forEach(b=>{
-  b.classList.toggle('guidePulse',want.includes(b.dataset.guide)&&!b.disabled)});}
+ const tn=guide.tile>=0?TILES[guide.tile][0]:'',en=guide.enemy>=0?TILES[guide.enemy][0]:'';
+ const big=guide.step===0?`👆 <b>第1/3步：点金色高亮的「${tn}」</b>`
+  :guide.step===1?`👆 <b>第2/3步·招募：点高亮的「招募⚔+20」</b>`
+  :guide.step===2?`👆 <b>第2/3步·行动：点红色高亮的「${en}」</b>`
+  :guide.step===3?`👆 <b>第2/3步·行动：点高亮的「⚔ 向${CIVS[S.t[guide.enemy].o].name}宣战」</b>`
+  :guide.step===4?`👆 <b>第2/3步·行动：点高亮的「⚔ 进攻${en}」</b>`
+  :guide.step===5?`👆 <b>第3/3步：点高亮的「▶ 结束回合」</b>`
+  :`✅ <b>第一回合完成！</b>之后每回合重复：选地块 → 招募 → 行动 → 结束回合。`;
+ const sub=guide.step===0?'这是你的边境地块。只亮这一块，点完才亮下一步。'
+  :guide.step===1?`给「${tn}」加20兵，先壮大再打仗。其他按钮已变暗，不用选。`
+  :guide.step===2?'这是相邻最弱的敌方地块，点它准备宣战。'
+  :guide.step===3?'宣战后会自动切回你的地块，不用自己找。'
+  :guide.step===4?'按钮上写了胜率估算，点它出征。'
+  :guide.step===5?'结算收入和人口增长，然后轮到其他文明。':'';
+ g.innerHTML=`<div class="gobj">${guideObjective()}</div><div class="gnext">${big}${guideActive()?'<button class="gskip" onclick="skipGuide()">跳过引导</button>':''}</div>${sub?`<div class="gstep">${sub}</div>`:''}`;
+ const want=guideAllowedBtn();
+ document.querySelectorAll('#btns button').forEach(b=>{
+  const ok=want&&b.dataset.guide===want&&!b.disabled;
+  b.classList.toggle('guidePulse',!!ok);
+  if(guideActive()&&!ok){b.disabled=true;b.classList.add('guideDimBtn')}});}
 function cleanupWars(){if(!S)return; // 清理过期战争/同盟/附庸状态（灭亡文明、附庸关系等）
  CIVS.forEach((c,i)=>{const ci=S.civ[i];if(!ci)return;
   if(tileCount(i)===0){ci.alive=false;
@@ -141,12 +167,13 @@ function cleanupWars(){if(!S)return; // 清理过期战争/同盟/附庸状态�
 function setMode(m){pendingMode=m;showStart()}
 function newGame(meEn,mode){
  const me=civByEn[meEn];
- guide={step:0,declared:false,attacked:false};
+ guide={step:0,tile:-1,enemy:-1};
  S={me,turn:1,sel:-1,over:false,mode:mode||pendingMode||'hegemony',
   civ:CIVS.map((c,i)=>({gold:c.major?600:350,tech:0,techs:[],morale:70,alive:true,
     rel:{},war:{},ally:{},vassalOf:-1,vassalCd:0,warScore:{},warTurn:{},peaceCd:{}})),
   t:TILES.map((t,i)=>({o:HOME[i],pop:t[2],dev:25+((i*37)%35)+(CIVS[HOME[i]].major?15:0),
     army:Math.max(15,Math.min(220,Math.round(t[2]/4500))),moved:false}))};
+ pickGuideTiles();
  log(S.mode==='global'
   ?`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。🌍 <b>全球征服模式</b>：直接占领全部 <b>${TILES.length}/${TILES.length}</b> 块地块才算通关，附庸地块不计入，也没有120回合上限。`
   :`2026年1月，<b>${CIVS[me].name}</b> 登上世界舞台。控制 <b>${Math.ceil(TILES.length*.20)}/${TILES.length}</b> 块地块（附庸计三分之一）或120回合结束时地块最多者称霸。胜利后可继续征服全球。`);
@@ -194,7 +221,8 @@ function render(){
  let h=`<g transform="translate(${view.x},${view.y}) scale(${view.k})">`;
  TILES.forEach((t,i)=>{const o=S.t[i].o;
   const tgt=S.sel>=0&&TILES[S.sel][6].includes(i)&&S.t[S.sel].o===S.me&&o!==S.me;
-  h+=`<path class="tile ${S.sel===i?'sel':''} ${tgt?'target':''} ${guide.step===0&&o===S.me?'guidePulse':''}" d="${t[5]}" fill="${CIVS[o].color}" fill-opacity="${o===S.me?0.97:0.78}" data-i="${i}"><title>${t[0]} · ${CIVS[o].name} · ⚔${S.t[i].army}</title></path>`;});
+  const gt=guideTargetTile();
+  h+=`<path class="tile ${S.sel===i?'sel':''} ${tgt?'target':''} ${guideActive()?(i===gt?(guide.step===2?'guideEnemy':'guidePulse'):i===S.sel?'':'guideDim'):''}" d="${t[5]}" fill="${CIVS[o].color}" fill-opacity="${o===S.me?0.97:0.78}" data-i="${i}"><title>${t[0]} · ${CIVS[o].name} · ⚔${S.t[i].army}</title></path>`;});
  TILES.forEach((t,i)=>{const big=t[2]>60000;
   if(view.k>2.2||big){h+=`<text class="tlabel" font-size="${fs}" x="${t[3]}" y="${t[4]}">${t[0]}</text>`;
    if(view.k>1.4)h+=`<text class="tnum" font-size="${ns}" x="${t[3]}" y="${t[4]+fs+2}">⚔${S.t[i].army}</text>`;}}); // 全图时只显示大国名，放大后才显示驻军数，减标签重叠
@@ -206,8 +234,9 @@ function render(){
   `${dateStr()} 第${S.turn}回合 · 💰${m.gold}(${income(S.me)>=0?'+':''}${income(S.me)}) ⚔${armyOf(S.me)} 👥${fmtPop(popOf(S.me))} 🔬${m.tech} ⭐威望${prestige(S.me)} 🗺${tileCount(S.me)}/${TILES.length}${S.mode==='global'?' 🌍全球征服·目标180块全占':' 👑称霸·目标计分36'}`;
  renderPanel();}
 function select(i){
- // 已选己方地块且点相邻地块 -> 移动/进攻确认在面板里，点选切换目标
- if(guide.step===0&&S.t[i].o===S.me)guide.step=1;
+ if(guideActive()){const gt=guideTargetTile();
+  if(i!==gt){if(gt>=0)showToast(`👆 先点高亮的「${TILES[gt][0]}」，点完才亮下一步`,2200);return}
+  if(guide.step===0)guide.step=1;else if(guide.step===2)guide.step=3;}
  S.sel=i;render();}
 function renderPanel(){
  const info=document.getElementById('info'),btns=document.getElementById('btns');
@@ -238,7 +267,7 @@ function renderPanel(){
   // 相邻目标快捷按钮
   TILES[i][6].forEach(j=>{const o=S.t[j].o;
    if(o===me)add(`➡ 移兵至${TILES[j][0]}`,()=>moveArmy(me,i,j),t.army<10||t.moved);
-   else if(atWar(me,o)){const wp=Math.max(5,Math.min(95,Math.round(100*t.army*.8/(t.army*.8+S.t[j].army*1.44))));add(`⚔ 进攻${TILES[j][0]}(⚔${S.t[j].army}·胜率约${wp}%)`,()=>attack(me,i,j),t.army<10||t.moved,'red','attack')}
+   else if(atWar(me,o)){const wp=Math.max(5,Math.min(95,Math.round(100*t.army*.8/(t.army*.8+S.t[j].army*1.44))));add(`⚔ 进攻${TILES[j][0]}(⚔${S.t[j].army}·胜率约${wp}%)`,()=>attack(me,i,j),t.army<10||t.moved,'red','attack:'+j)}
   });
   if(TILES[i][6].some(j=>S.t[j].o!==me&&atWar(me,S.t[j].o)))
    info.innerHTML+='<br><small>⚔ 胜率说明：出征兵力（驻军 80%）与守军（主场加成）对比的估算，不是必胜；&gt;70% 较稳，&lt;50% 建议先招募/集结兵力。</small>';
@@ -274,8 +303,8 @@ function recruit(i,ti,n){const c=S.civ[i],t=S.t[ti];
  if(c.gold<cost||t.pop<n*10)return false;
  c.gold-=cost;t.pop-=n*10;t.army+=n;t.recruited=true;
  if(i===S.me){log(`${TILES[ti][0]} 招募 ⚔+${n}`);
-  if(guide.step===1)guide.step=2;
-  showToast(`✅ 招募成功！${TILES[ti][0]} 驻军 ⚔${t.army}（+${n}）· 💰剩 ${c.gold}<br>下一步：点「▶ 结束回合」，或继续操作其他地块`);
+  if(guide.step===1)guide.step=guide.enemy>=0?2:5;
+  showToast(`✅ 招募成功！${TILES[ti][0]} 驻军 ⚔${t.army}（+${n}）· 💰剩 ${c.gold}<br>下一步：${guide.step===2?`点红色高亮的「${TILES[guide.enemy][0]}」`:'点「▶ 结束回合」'}`);
   render()}return true}
 function moveArmy(i,from,to){const a=S.t[from];if(a.moved||a.army<10)return;
  const send=Math.floor(a.army*.7);a.army-=send;S.t[to].army+=send;a.moved=true;
@@ -287,8 +316,8 @@ function declareWar(a,b){const cd=Math.max((S.civ[a].peaceCd||{})[b]||0,(S.civ[b
  // 附庸自动参战
  CIVS.forEach((c,k)=>{if(S.civ[k].vassalOf===b&&S.civ[k].alive)setWar(a,k,true);
   if(S.civ[k].vassalOf===a&&S.civ[k].alive)setWar(b,k,true)});
- if(a===S.me){guide.declared=true;
-  showToast(`⚔ 已向 ${CIVS[b].name} 宣战！<br>下一步：点回你接壤的己方地块，再点红色「⚔ 进攻」按钮`)}
+ if(a===S.me){if(guide.step===3){guide.step=4;S.sel=guide.tile}
+  showToast(`⚔ 已向 ${CIVS[b].name} 宣战！<br>下一步：点高亮的「⚔ 进攻${guide.enemy>=0?TILES[guide.enemy][0]:''}」`)}
  if(a===S.me||b===S.me)render()}
 function proposeAlly(a,b){const p=.35+rel(a,b)/150+(power(a)>power(b)?.15:0);
  if(Math.random()<p){S.civ[a].ally[b]=S.civ[b].ally[a]=true;setRel(a,b,rel(a,b)+20);
@@ -342,9 +371,9 @@ function attack(att,from,to){
   D.army=Math.max(3,Math.round(D.army*.7));
   S.civ[att].morale=Math.max(0,S.civ[att].morale-3);
   log(`🛡 <b>${CIVS[att].name}</b> 进攻 ${TILES[to][0]} 失败，损失${loss}`)}
- if(att===S.me){guide.attacked=true;if(guide.step===1)guide.step=2;
+ if(att===S.me){if(guide.step===4)guide.step=5;
   const won=S.t[to].o===att;
-  showToast(won?`✅ 进攻成功！攻占 ${TILES[to][0]}，余兵 ⚔${S.t[to].army} · 版图 ${tileCount(att)}/${TILES.length} 块<br>下一步：点「▶ 结束回合」结算，或继续扩张`
+  showToast(won?`✅ 进攻成功！攻占 ${TILES[to][0]}，余兵 ⚔${S.t[to].army} · 版图 ${tileCount(att)}/${TILES.length} 块<br>下一步：点高亮的「▶ 结束回合」`
    :`❌ 进攻 ${TILES[to][0]} 失败，损失 ${Math.round(send*.7)} 兵力，守军剩 ⚔${S.t[to].army}<br>胜率低时先招募/集结再打；可点「▶ 结束回合」`,4200)}
  if(att===S.me||def===S.me){S.sel=to;render()}checkEnd()}
 // ===== AI（DeepSeek优先级+OpenRouter修正：招募95%、前线评估）=====
@@ -408,7 +437,7 @@ function aiTurn(i){const c=S.civ[i];if(!c.alive||tileCount(i)===0)return;
    if(dest!==undefined)moveArmy(i,ti,dest)}}
 }
 function endTurn(){if(S.over)return;const _before={tiles:tileCount(S.me),gold:S.civ[S.me].gold,army:armyOf(S.me),turn:S.turn};
- const _guideFirst=guide.step>=0&&guide.step<3;if(_guideFirst)guide.step=3;
+ const _guideFirst=guideActive();if(_guideFirst)guide.step=6;
  // 结算所有文明
  CIVS.forEach((_,i)=>{const c=S.civ[i];if(!c.alive||tileCount(i)===0)return; // 修复:原取CIVS静态对象无alive,全文明被跳过无回合收入
   let inc=income(i);
@@ -443,7 +472,7 @@ function endTurn(){if(S.over)return;const _before={tiles:tileCount(S.me),gold:S.
  S.t.forEach(t=>{t.moved=false;t.recruited=false});
  S.turn++;save(true);
  if(!checkEnd()){log(`—— ${dateStr()}，你控制 ${tileCount(S.me)}/${TILES.length} 块地块 ——`);
-  showToast(`${_guideFirst?'✅ 第一回合完成！':''}第${_before.turn}回合结算：🗺${_before.tiles}→${tileCount(S.me)}块 · 💰${_before.gold}→${S.civ[S.me].gold} · ⚔${_before.army}→${armyOf(S.me)} · ⭐威望${prestige(S.me)}<br>新回合：选地块 → 招募/进攻 → 结束回合`,4200);
+  showToast(`${_guideFirst?'✅ 第一回合完成！':''}第${_before.turn}回合结算：🗺${_before.tiles}→${tileCount(S.me)}块 · 💰${_before.gold}→${S.civ[S.me].gold} · ⚔${_before.army}→${armyOf(S.me)} · ⭐威望${prestige(S.me)}<br>新回合：选地块 → 招募 → 行动 → 结束回合`,4200);
   render()}}
 function scoreOf(i){return tileCount(i)+CIVS.reduce((a,c,k)=>a+(S.civ[k].vassalOf===i?tileCount(k)/3:0),0)}
 function checkEnd(){if(S.over)return true;
@@ -473,14 +502,14 @@ function save(auto){try{localStorage.setItem('world-strategy-v2-save',JSON.strin
  if(!auto)log('💾 已存档')}catch(e){}}
 function load(){try{const s=localStorage.getItem('world-strategy-v2-save');
  if(!s){log('没有存档');return}S=JSON.parse(s);if(!S.mode)S.mode='hegemony';
- document.getElementById('overlay').style.display='none';guide={step:3,declared:true,attacked:true};cleanupWars();log('📂 读档成功');render()}
+ document.getElementById('overlay').style.display='none';guide={step:6,tile:-1,enemy:-1};cleanupWars();log('📂 读档成功');render()}
  catch(e){log('读档失败')}}
 function showStart(){const ov=document.getElementById('overlay');ov.style.display='block';
  ov.innerHTML=`<img src="world-cover.png" style="width:100%;max-width:640px;border-radius:14px" onerror="this.remove()">
  <h2>寰宇争霸 v2</h2>
  <p>真实世界地图 · <b>${TILES.length} 块地块</b> · 模仿《文明时代2》玩法<br>
  选真实文明：招募军队、逐块征服、发展经济科技、宣战结盟收附庸。精锐/装甲招募需科技解锁，军力上限随科技提升。<br>
- <b style="color:#ffd166">🎯 一句话目标：扩张版图达成模式目标即获胜；每回合就三步——①选自己的地块 ②招募/进攻 ③结束回合，开局有逐步高亮引导。</b><br>
+ <b style="color:#ffd166">🎯 一句话目标：扩张版图达成模式目标即获胜；每回合就三步——①选地块 ②招募→行动 ③结束回合；第一回合强制单步引导，只亮一个可点目标，点完才亮下一步。</b><br>
  <small>拖动平移 · 双指/按钮缩放 · 点地块操作 · ${FLAVOR[Math.floor(Math.random()*FLAVOR.length)]}</small></p>
  <p><b>选择模式：</b><br>
  <button class="${pendingMode==='hegemony'?'gold':''}" onclick="setMode('hegemony')" style="font-size:15px;padding:10px 18px;margin:4px">👑 称霸模式 · 计分36</button>
