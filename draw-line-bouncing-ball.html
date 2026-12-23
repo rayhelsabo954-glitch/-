@@ -34,22 +34,31 @@ p{margin:0;opacity:.75;font-size:16px}
 .sc b{font-size:17px}
 .sc button{border:0;border-radius:18px;padding:8px 16px;font-size:15px;font-weight:700;background:var(--blue);color:#102a37}
 .sc button:disabled{background:transparent;color:var(--txt);border:2px solid currentColor;padding:6px 14px;opacity:.7}
+#tip{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:2;max-width:min(92vw,430px);background:var(--card);border:2px dashed #f5a623;border-radius:16px;padding:9px 14px;font-size:15px;font-weight:700;text-align:center;pointer-events:none;display:none;line-height:1.45}
+#side{display:none}
+@media(min-width:900px){#side{display:block;position:absolute;left:4vw;top:50%;transform:translateY(-50%);width:240px;z-index:1;pointer-events:none;line-height:1.7;font-size:15px;opacity:.85}
+#side b{font-size:19px}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.pulse{animation:pulse 1.1s ease-in-out infinite}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><button class="ic" id="home">‹</button><b id="ln"></b><span><button class="ic" id="un" title="撤销一笔">↩</button><button class="ic" id="mu">🔊</button><button class="ic" id="rs">↻</button></span></div>
+<div id="hud"><button class="ic" id="home">‹</button><b id="ln"></b><span><button class="ic" id="hint" title="提示">💡</button><button class="ic" id="un" title="撤销一笔">↩</button><button class="ic" id="mu">🔊</button><button class="ic" id="rs">↻</button></span></div>
+<div id="tip"></div>
+<div id="side"><b>🎯 目标</b><br>画线让蓝球和粉球碰到一起。<br><br><b>规则</b><br>画线时世界暂停；松手后，线会变成有重量的实体，受重力掉落、滚动。用它托球、搭桥、推球。<br><br>卡住时点右上角 💡 看提示。</div>
 <div class="ov on" id="sv"><button class="ic" id="mu2" style="position:absolute;top:6px;right:10px">🔊</button>
   <div class="dots"><i style="background:var(--blue)"></i><i style="background:var(--pink)"></i></div>
   <h1>画线碰碰球</h1>
-  <p>用手指在纸上画线，让蓝球和粉球碰在一起</p>
+  <p style="font-weight:700;opacity:1">🎯 目标：画线让蓝球和粉球碰到一起</p>
+  <p style="max-width:340px;line-height:1.6">画线时世界暂停；松手后线变成有重量的实体，会受重力掉落、滚动——用它托球、搭桥、推球。</p>
   <button class="btn" id="go">开始游戏</button><button class="btn o" id="ss"></button>
   <p style="margin-top:12px">选择关卡</p>
   <div id="lv"></div>
 </div>
 <div class="ov" id="wv"><h1 id="wt"></h1><p id="wp"></p><button class="btn" id="nx"></button><button class="btn o" id="ag">再玩一次本关</button><button class="btn o" id="ws">皮肤商店</button></div>
 <div class="ov" id="shv"><h1>皮肤商店</h1><p id="coin"></p><div id="sk"></div><button class="btn o" id="sc">返回</button></div>
-<div class="ov" id="fv"><h1>球掉出去了</h1><p>换个画法再试一次</p><button class="btn" id="rt">重新开始</button><button class="btn o" id="hm">回到首页</button></div>
+<div class="ov" id="fv"><h1 id="ft">球掉出去了</h1><p id="fp" style="max-width:340px;line-height:1.6">换个画法再试一次</p><button class="btn" id="rt">重新开始</button><button class="btn o" id="fh">💡 看提示再试</button><button class="btn o" id="hm">回到首页</button></div>
 <script>/*!
  * matter-js 0.19.0 by @liabru
  * http://brm.io/matter-js/
@@ -158,6 +167,31 @@ function theme(){const s=getComputedStyle(document.documentElement);['paper','gr
 function fit(){const w=document.body.clientWidth,h=document.body.clientHeight,nh=Math.max(560,Math.min(800,Math.round(W*h/w))),d=Math.min(window.devicePixelRatio||1,2);
   S=Math.min(w/W,h/nh);K=S*d;cv.style.width=W*S+'px';cv.style.height=nh*S+'px';cv.width=Math.round(W*K);cv.height=Math.round(nh*K);
   H=nh;oy=(H-640)/2}
+// —— 第一分钟引导（只加引导，不改核心规则与存档；引导标记单独存 dcb9guide）——
+let GD={};try{GD=JSON.parse(localStorage.getItem('dcb9guide')||'{}')}catch(e){}
+const saveGD=()=>{try{localStorage.setItem('dcb9guide',JSON.stringify(GD))}catch(e){}};
+let ghostT=0,ghostUntil=0,tipTimer=0;
+const HINTS=['画一条大弧线托住两个球：从蓝球外侧起笔，弧底落在中间沟里，收笔到粉球外侧。松手后两球会顺着弧滚到中间碰头。',
+'别硬跳：从蓝球平台边缘画一条长长的下坡，坡脚接到粉球平台上，让蓝球顺坡滚下去找粉球。线太陡会滚过头，坡缓一点更稳。',
+'先搭桥再推球：画线时世界暂停，松手后线受重力。桥要两端都搭在实处，单边悬空会掉下去。'];
+const TIPS=['🎯 第一步：照虚线画一条大弧线，托住两个球！','🎯 画一条长下坡，让蓝球顺坡滚向粉球','💡 记住：线松手后有重量、受重力，两端要搭稳'];
+function showTip(t,ms){const e=$('tip');e.textContent=t;e.style.display='block';clearTimeout(tipTimer);tipTimer=setTimeout(()=>e.style.display='none',ms||6500)}
+function hideTip(){$('tip').style.display='none';clearTimeout(tipTimer)}
+function ghostPts(){const a=[55,405+oy],c=[180,510+oy],b=[305,405+oy],o=[];for(let i=0;i<=48;i++){const t=i/48;o.push({x:(1-t)*(1-t)*a[0]+2*(1-t)*t*c[0]+t*t*b[0],y:(1-t)*(1-t)*a[1]+2*(1-t)*t*c[1]+t*t*b[1]})}return o}
+function drawGhost(now){
+  if(st!='play'||lv!=0||strokes>0||dr)return;
+  if(GD.won0&&now>ghostUntil)return;
+  const P=ghostPts(),pr=Math.min(1,((now-ghostT)%3800)/3000),n=Math.max(2,Math.floor(P.length*pr));
+  cx.save();cx.strokeStyle='#f5a623';cx.lineWidth=6;cx.lineCap='round';cx.setLineDash([10,8]);cx.globalAlpha=.95;
+  cx.beginPath();P.slice(0,n).forEach((p,i)=>i?cx.lineTo(p.x,p.y):cx.moveTo(p.x,p.y));cx.stroke();cx.setLineDash([]);
+  const hd=P[n-1];pencil(hd);
+  const r0=13+4*Math.sin(now/220);cx.strokeStyle='#f5a623';cx.lineWidth=4;cx.beginPath();cx.arc(P[0].x,P[0].y,r0,0,6.283);cx.stroke();
+  cx.fillStyle='#f5a623';cx.beginPath();cx.arc(P[0].x,P[0].y,5,0,6.283);cx.fill();
+  cx.font='700 15px "PingFang SC","Microsoft YaHei",sans-serif';cx.textAlign='center';
+  cx.lineWidth=4;cx.strokeStyle=C.paper;
+  cx.strokeText('从这里开始画',P[0].x+8,P[0].y-26);cx.fillStyle=C.txt;cx.fillText('从这里开始画',P[0].x+8,P[0].y-26);
+  if(pr>.55){cx.strokeText('大弧线托住两个球',180,492+oy);cx.fillText('大弧线托住两个球',180,492+oy)}
+  cx.restore()}
 function load(n){
   lv=n;oy=(H-640)/2;const v=L[n];eng=Engine.create();eng.gravity.scale=.0013;eng.positionIterations=10;eng.velocityIterations=8;
   const w=eng.world,ext=Math.max(0,oy)+60;
@@ -167,13 +201,13 @@ function load(n){
   const mk=(p,l)=>{const b=Bodies.circle(p[0],p[1]+oy,R,{label:l,restitution:.2,friction:.3,density:.002});World.add(w,b);return b};
   bl=mk(v.b,'blue');pk=mk(v.p,'pink');
   Events.on(eng,'collisionStart',e=>{hit(e);if(st=='play'&&e.pairs.some(q=>(q.bodyA==bl&&q.bodyB==pk)||(q.bodyA==pk&&q.bodyB==bl)))win()});
-  st='play';fx=[];dr=null;strokes=0;inks=[];trail=[];idle=0;$('ln').textContent='第 '+(n+1)+' 关　🪙'+SV.c}
+  st='play';fx=[];dr=null;strokes=0;inks=[];trail=[];idle=0;ghostT=performance.now();ghostUntil=0;$('ln').textContent='第 '+(n+1)+' 关　🪙'+SV.c;if(TIPS[n]&&!GD['tip'+n])showTip(TIPS[n]);else hideTip()}
 function start(n){show();$('hud').style.display='flex';load(n)}
 function win(){
-  st='won';const stars=strokes<=1?3:strokes<=3?2:1;SV.st[lv]=Math.max(SV.st[lv]||0,stars);SV.u=Math.max(SV.u||0,Math.min(lv+1,L.length-1));const first=!SV.st[lv]||stars>0&&!win._c;win._c=1;SV.c+= (SV._seen&&SV._seen[lv])?1:10;SV._seen=SV._seen||{};SV._seen[lv]=1;save();upc();buildLv();SFX.win();const x=(bl.position.x+pk.position.x)/2,y=(bl.position.y+pk.position.y)/2;
+  st='won';const stars=strokes<=1?3:strokes<=3?2:1;SV.st[lv]=Math.max(SV.st[lv]||0,stars);SV.u=Math.max(SV.u||0,Math.min(lv+1,L.length-1));const firstWin=!(SV._seen&&SV._seen[lv]),gain=firstWin?10:1;SV.c+=gain;if(lv==0){GD.won0=1;saveGD()}hideTip();SV._seen=SV._seen||{};SV._seen[lv]=1;save();upc();buildLv();SFX.win();const x=(bl.position.x+pk.position.x)/2,y=(bl.position.y+pk.position.y)/2;
   for(let i=0;i<70;i++){const a=Math.random()*6.283,s=1+Math.random()*4;fx.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,l:60+Math.random()*40,c:['#ffd400','#ffb300','#ff6f91','#4fc3f7'][i%4]})}
   setTimeout(()=>{if(st!='won')return;const last=lv==L.length-1;
-    $('wt').textContent=last?'全部通关！':'过关啦！';$('wp').textContent=(last?'40 个关卡全部完成':'第 '+(lv+1)+' 关完成')+'　'+'⭐'.repeat(stars)+'　✏️'+strokes+'笔　金币 +10（共 '+SV.c+'）';
+    $('wt').textContent=last?'全部通关！':'过关啦！';$('wp').textContent=(firstWin&&lv==0?'🎉 第一次成功！你已经学会用线托球了。':last?'40 个关卡全部完成':'第 '+(lv+1)+' 关完成')+'　'+'⭐'.repeat(stars)+'　✏️'+strokes+'笔　金币 +'+gain+'（共 '+SV.c+'）';
     $('nx').textContent=last?'重新开始游戏':'下一关';show('wv')},1100)}
 function ink(P){
   let len=0;for(let i=1;i<P.length;i++)len+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
@@ -204,6 +238,7 @@ function draw(){
       b.vertices.forEach((v,i)=>i?cx.lineTo(v.x,v.y):cx.moveTo(v.x,v.y));cx.closePath();cx.fill()}
     else if(b.label=='ink'){cx.save();cx.translate(b.position.x,b.position.y);cx.rotate(b.angle);line(b.pts);cx.restore()}});
   trail.forEach((t,i)=>{cx.globalAlpha=i/trail.length*.25;cx.fillStyle=t.c;cx.beginPath();cx.arc(t.x,t.y,6,0,6.283);cx.fill()});cx.globalAlpha=1;skin(cx,bl.position.x,bl.position.y,R,0,SV.e);skin(cx,pk.position.x,pk.position.y,R,1,SV.e);
+  drawGhost(performance.now());
   if(dr){line(dr);pencil(cur)}
   fx.forEach(f=>{f.x+=f.vx;f.y+=f.vy;f.vy+=.12;f.l--;cx.fillStyle=f.c;cx.fillRect(f.x,f.y,5,5)});fx=fx.filter(f=>f.l>0)}
 let _lt=0,_acc=0;function loop(t){
@@ -211,11 +246,14 @@ let _lt=0,_acc=0;function loop(t){
   if(eng&&(st=='play'||st=='won')){
     if(!dr){_acc+=dt;let n=0;while(_acc>=1000/120&&n<8){Engine.update(eng,1000/120);_acc-=1000/120;n++}}else _acc=0;
     eng.world.bodies.slice().forEach(b=>{if(b.label=='ink'&&b.position.y>H+300)World.remove(eng.world,b)});
-    if(st=='play'){if(Math.hypot(bl.position.x-pk.position.x,bl.position.y-pk.position.y)<29)win();else if(bl.position.y>H+60||pk.position.y>H+60||bl.position.x<-60||bl.position.x>W+60||pk.position.x<-60||pk.position.x>W+60){st='lost';SFX.lose();show('fv')}else{idle=(bl.speed<.15&&pk.speed<.15&&strokes>0)?idle+1:0;if(idle==900)$('ln').textContent='卡住啦？点 ↩ 撤销或 ↻ 重开'}}trail.push({x:bl.position.x,y:bl.position.y,c:C.blue},{x:pk.position.x,y:pk.position.y,c:C.pink});if(trail.length>36)trail.splice(0,trail.length-36)}
+    if(st=='play'){if(Math.hypot(bl.position.x-pk.position.x,bl.position.y-pk.position.y)<29)win();else if(bl.position.y>H+60||pk.position.y>H+60||bl.position.x<-60||bl.position.x>W+60||pk.position.x<-60||pk.position.x>W+60){st='lost';SFX.lose();hideTip();
+      if(!GD.failed){GD.failed=1;saveGD();$('ft').textContent='球掉下去了，别灰心';$('fp').textContent=lv==0?'线松手后会受重力掉落：弧线要托住两个球，两端搭在柱子上。点「看提示」照虚线再画一次！':'线松手后会受重力掉落、滚动。换个画法：先托稳、搭稳，再想办法让两球靠近。'}
+      else{$('ft').textContent='球掉出去了';$('fp').textContent=lv==0?'弧线两端要搭在柱子上、托住两个球，球才会滚到中间。':'换个画法再试一次，卡住就点 💡 看提示。'}
+      show('fv')}else{idle=(bl.speed<.15&&pk.speed<.15&&strokes>0)?idle+1:0;if(idle==900){$('ln').textContent='卡住啦？点 ↩ 撤销或 ↻ 重开';showTip('💡 '+(HINTS[lv]||'试试托、搭桥、推三种画法；线受重力，两端搭稳才不会掉。'),8000)}}}trail.push({x:bl.position.x,y:bl.position.y,c:C.blue},{x:pk.position.x,y:pk.position.y,c:C.pink});if(trail.length>36)trail.splice(0,trail.length-36)}
   draw()}
 // 操作：画线时世界暂停，抬手后线变成有重量的物体
 const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
-let pid=null;cv.onpointerdown=e=>{if(st!='play'||pid!==null)return;pid=e.pointerId;e.preventDefault();cv.setPointerCapture(e.pointerId);cur=pos(e);dr=[cur]};
+let pid=null;cv.onpointerdown=e=>{if(st!='play'||pid!==null)return;if(lv<3&&!GD['tip'+lv]){GD['tip'+lv]=1;saveGD()}hideTip();pid=e.pointerId;e.preventDefault();cv.setPointerCapture(e.pointerId);cur=pos(e);dr=[cur]};
 cv.onpointermove=e=>{if(!dr||e.pointerId!==pid)return;e.preventDefault();cur=pos(e);const q=dr[dr.length-1];if(Math.hypot(cur.x-q.x,cur.y-q.y)>4&&dr.length<500){dr.push(cur);if(dr.length%2)SFX.scr()}};
 cv.onpointerup=e=>{if(!dr||e.pointerId!==pid)return;pid=null;const d=dr;dr=null;if(st=='play')ink(d)};cv.onpointercancel=()=>{pid=null;dr=null};
 document.addEventListener('touchmove',e=>{if(!e.target.closest('#sk'))e.preventDefault()},{passive:false});
@@ -226,6 +264,9 @@ buildLv();$('go').onclick=()=>start(SV.u||0);
 $('rs').onclick=$('rt').onclick=$('ag').onclick=()=>start(lv);$('un').onclick=()=>{const b=inks.pop();if(b&&eng){World.remove(eng.world,b);strokes=Math.max(0,strokes-1);idle=0;SFX.click();$('ln').textContent='第 '+(lv+1)+' 关　✏️'+strokes+'　🪙'+SV.c}};
 $('nx').onclick=()=>start(lv==L.length-1?0:lv+1);
 $('home').onclick=$('hm').onclick=()=>{st='menu';eng=null;$('hud').style.display='none';buildLv();show('sv')};
+$('hint').onclick=()=>{showTip('💡 '+(HINTS[lv]||'三种基本画法：托（弧线兜住球）、搭桥（两端搭稳）、推（画线落下推球）。线松手后受重力，太短太陡都容易掉。'),9000);if(lv==0){ghostT=performance.now();ghostUntil=ghostT+8000}};
+$('fh').onclick=()=>{start(lv);showTip('💡 '+(HINTS[lv]||'先托稳、搭稳，再让两球靠近。'),9000);if(lv==0){ghostT=performance.now();ghostUntil=ghostT+8000}};
+if(!(SV.u>0))$('go').classList.add('pulse');
 $('ss').onclick=()=>shop('sv');$('ws').onclick=()=>shop('wv');$('sc').onclick=()=>{show(back);upc()};upc();
 const mt=()=>{mute=!mute;try{localStorage.setItem('dcb9m',mute?'1':'0')}catch(e){}$('mu').textContent=$('mu2').textContent=mute?'🔇':'🔊';if(!mute)SFX.click()};
 $('mu').onclick=$('mu2').onclick=mt;$('mu').textContent=$('mu2').textContent=mute?'🔇':'🔊';
