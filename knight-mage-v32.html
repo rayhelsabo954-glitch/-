@@ -754,7 +754,7 @@
 <div id="loading"><div class="ld">正在搭建擂台…<div class="bar2"><i></i></div></div></div>
 <script>
 /* v32.1 修复：camUser 必须在主脚本初始化 resetMatch/specFrame 之前定义，原定义在第二个脚本太晚导致初始化失败黑屏 */
-var CAM_DIST = 15.5, CAM_PITCH = 44 * Math.PI / 180, CAM_FOV = 44;
+var CAM_DIST = 15.5, CAM_PITCH = 38 * Math.PI / 180, CAM_FOV = 48;
 var camUser = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST, free: false };
 var camSmooth = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST };
 
@@ -1824,7 +1824,7 @@ function resetMatch(cls) {
   game.freeCam.on = game.watch;
   game.freeCam.x = 0; game.freeCam.z = 0; game.freeCam.yaw = 0;
   game.freeCam.pitch = 0.92; game.freeCam.dist = teamSize === 4 ? 24 : 20;
-  if (typeof camUser !== 'undefined') { camUser.yaw = 0; camUser.pitch = CAM_PITCH; camUser.dist = teamSize === 4 ? 22 : CAM_DIST; camUser.free = game.watch; } // v32.2 4v4观战拉远
+  if (typeof camUser !== 'undefined') { camUser.yaw = 0; camUser.pitch = CAM_PITCH; camUser.dist = teamSize === 4 ? 20 : CAM_DIST; camUser.free = game.watch; } // v32.2 4v4观战拉远
 
   // 阵容：玩家职业打头，其余按职业池轮转补位，两队阵容错开
   var startIdx = Math.max(0, CLS_POOL.indexOf(game.cls));
@@ -5767,7 +5767,7 @@ resetMatch = function (cls) {
 /* ============================================================
    镜头：跟住玩家、俯角 45-50 度、角色在手机上够大
    ============================================================ */
-var CAM_DIST = 15.5, CAM_PITCH = 44 * Math.PI / 180, CAM_FOV = 44;
+var CAM_DIST = 15.5, CAM_PITCH = 38 * Math.PI / 180, CAM_FOV = 48;
 /* v32 镜头状态：跟随模式也可拖动转角/捏合缩放；自由模式焦点固定可平移观战 */
 var camUser = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST, free: false };
 var camSmooth = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST }; // v32：镜头平滑插值，拖转/缩放/切换不跳不抖
@@ -5857,9 +5857,8 @@ updateBars = function () {
   }
   // v32.2 只做视口夹取，不再二次垂直避让（与原 updateBars 的避让互相打架是名字乱飞主因）
   for (var j = 0; j < list.length; j++) {
-    var maxTop = VH() - 60;
-    if (list[j].top > maxTop) list[j].top = maxTop;
-    if (list[j].top < 4) list[j].top = 4;
+    // v32.3 标签锚点出画就藏，不夹到边角堆 HUD
+    if (list[j].top < 2 || list[j].top > VH() - 30) { list[j].b.el.style.opacity = 0; list[j].top = -999; continue; }
     var wj = list[j].w || 132;
     if (list[j].left < 4) list[j].left = 4;
     if (list[j].left + wj > VW() - 4) list[j].left = Math.max(4, VW() - 4 - wj);
