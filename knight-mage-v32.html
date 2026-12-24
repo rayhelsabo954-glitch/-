@@ -754,7 +754,7 @@
 <div id="loading"><div class="ld">正在搭建擂台…<div class="bar2"><i></i></div></div></div>
 <script>
 /* v32.1 修复：camUser 必须在主脚本初始化 resetMatch/specFrame 之前定义，原定义在第二个脚本太晚导致初始化失败黑屏 */
-var CAM_DIST = 15.5, CAM_PITCH = 50 * Math.PI / 180, CAM_FOV = 44;
+var CAM_DIST = 15.5, CAM_PITCH = 44 * Math.PI / 180, CAM_FOV = 44;
 var camUser = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST, free: false };
 var camSmooth = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST };
 
@@ -1824,7 +1824,7 @@ function resetMatch(cls) {
   game.freeCam.on = game.watch;
   game.freeCam.x = 0; game.freeCam.z = 0; game.freeCam.yaw = 0;
   game.freeCam.pitch = 0.92; game.freeCam.dist = teamSize === 4 ? 24 : 20;
-  if (typeof camUser !== 'undefined') { camUser.yaw = 0; camUser.pitch = CAM_PITCH; camUser.dist = CAM_DIST; camUser.free = game.watch; }
+  if (typeof camUser !== 'undefined') { camUser.yaw = 0; camUser.pitch = CAM_PITCH; camUser.dist = teamSize === 4 ? 22 : CAM_DIST; camUser.free = game.watch; } // v32.2 4v4观战拉远
 
   // 阵容：玩家职业打头，其余按职业池轮转补位，两队阵容错开
   var startIdx = Math.max(0, CLS_POOL.indexOf(game.cls));
@@ -3151,7 +3151,7 @@ function updateBars() {
     var b = barEls[i], f = b.f;
     var show = (game.phase === 'play' || game.phase === 'pause' || game.phase === 'over');
     if (!show || !f.alive || f.pos.y < -6) { b.el.style.opacity = 0; b.el.classList.add('dead'); continue; }
-    var p = project(f.pos.x, f.pos.y + 2.15 * f.scale, f.pos.z);
+    var p = project(f.pos.x, f.pos.y + 1.95 * f.scale, f.pos.z); // v32.2 锚点压到头顶
     if (!p) { b.el.style.opacity = 0; continue; }
     b.el.classList.remove('dead');
     b.el.style.opacity = 1;
@@ -3160,7 +3160,7 @@ function updateBars() {
     if (b.shown === 1 && ratio < 0.999) b.ghost.style.transform = 'scaleX(' + ratio + ')';
     b.shown = ratio;
     var w = b.w;
-    p.x = clamp(p.x, w * 0.5 + 4, (window.innerWidth || 390) - w * 0.5 - 4);
+    p.x = clamp(p.x, w * 0.5 + 4, VW() - w * 0.5 - 4); // v32.2 强制横屏用 VW()，原来 innerWidth 把名字挤到左边乱飞
     b.el.style.zIndex = String(1000 + Math.round(p.s * 100000));   // 近的盖远的
     placed.push({ b: b, x: p.x, y: p.y, w: w, f: f, s: p.s });
   }
@@ -3617,7 +3617,7 @@ canvas.addEventListener('pointermove', function (e) {
   camDrag.lastX = e.clientX; camDrag.lastY = e.clientY;
   if (isForcedLand()) { var t = dx; dx = dy; dy = -t; }
   camUser.yaw -= dx * 0.006;
-  camUser.pitch = clamp(camUser.pitch + dy * 0.005, 0.35, 1.25);
+  camUser.pitch = clamp(camUser.pitch + dy * 0.005, 0.32, 1.02); // v32.2 俯角上限58°，拖不出陡峭俯视
 });
 function camDragEnd(e) { delete camDrag.pointers[e.pointerId]; camDrag.pinch = 0; }
 canvas.addEventListener('pointerup', camDragEnd);
@@ -5767,7 +5767,7 @@ resetMatch = function (cls) {
 /* ============================================================
    镜头：跟住玩家、俯角 45-50 度、角色在手机上够大
    ============================================================ */
-var CAM_DIST = 15.5, CAM_PITCH = 50 * Math.PI / 180, CAM_FOV = 44;
+var CAM_DIST = 15.5, CAM_PITCH = 44 * Math.PI / 180, CAM_FOV = 44;
 /* v32 镜头状态：跟随模式也可拖动转角/捏合缩放；自由模式焦点固定可平移观战 */
 var camUser = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST, free: false };
 var camSmooth = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST }; // v32：镜头平滑插值，拖转/缩放/切换不跳不抖
@@ -5777,9 +5777,10 @@ updateCamera = function (dt) {
   var focus = spec || player || fighters[0];
   var ov = game.camOverride;
   var aspect = canvas.width / Math.max(1, canvas.height);
-  var sh = game.shake;
-  var sx = (Math.random() - 0.5) * sh * 1.1;
-  var sy = (Math.random() - 0.5) * sh * 1.1;
+  var sh = Math.min(game.shake, 0.7);
+  if (game.watch || camUser.free) sh *= 0.12; // v32.2 观战/自由视角几乎不震，AI 互打不再地震
+  var sx = (Math.random() - 0.5) * sh * 0.55;
+  var sy = (Math.random() - 0.5) * sh * 0.55;
   if (ov) {
     M4.lookAt(VIEW, ov.x + sx, ov.y + sy, ov.z, ov.tx, ov.ty, ov.tz, 0, 1, 0);
     M4.persp(PROJ, (ov.fov || CAM_FOV) * Math.PI / 180, aspect, 0.1, 220);
@@ -5854,22 +5855,11 @@ updateBars = function () {
                 left: parseFloat(b.el.style.left) || 0,
                 w: parseFloat(b.el.style.width) || 100 });
   }
-  list.sort(function (a, b) { return a.top - b.top; });
-  var GAP = 30;
+  // v32.2 只做视口夹取，不再二次垂直避让（与原 updateBars 的避让互相打架是名字乱飞主因）
   for (var j = 0; j < list.length; j++) {
-    var moved = true, guard = 0;
-    while (moved && guard++ < 6) {
-      moved = false;
-      for (var q = 0; q < j; q++) {
-        var A = list[q], B = list[j];
-        if (Math.abs(A.left - B.left) < (A.w + B.w) * 0.55 && Math.abs(A.top - B.top) < GAP) {
-          B.top = A.top + GAP; moved = true;
-        }
-      }
-    }
-    var maxTop = VH() - 150;
+    var maxTop = VH() - 60;
     if (list[j].top > maxTop) list[j].top = maxTop;
-    // 牌子整体夹在视口内，避免露一半在屏幕外（角色中心在视口内但靠近边缘时会这样）
+    if (list[j].top < 4) list[j].top = 4;
     var wj = list[j].w || 132;
     if (list[j].left < 4) list[j].left = 4;
     if (list[j].left + wj > VW() - 4) list[j].left = Math.max(4, VW() - 4 - wj);
