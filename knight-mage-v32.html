@@ -753,6 +753,11 @@
 
 <div id="loading"><div class="ld">正在搭建擂台…<div class="bar2"><i></i></div></div></div>
 <script>
+/* v32.1 修复：camUser 必须在主脚本初始化 resetMatch/specFrame 之前定义，原定义在第二个脚本太晚导致初始化失败黑屏 */
+var CAM_DIST = 15.5, CAM_PITCH = 50 * Math.PI / 180, CAM_FOV = 44;
+var camUser = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST, free: false };
+var camSmooth = { yaw: 0, pitch: CAM_PITCH, dist: CAM_DIST };
+
 "use strict";
 
 /* ============================================================
